@@ -1,0 +1,160 @@
+<div align="center">
+  <img src="Resources/AppIconPreview.png" width="116" height="116" alt="PulseBar Icon" />
+  <h1>PulseBar</h1>
+  <p><strong>轻量级 macOS 原生顶部菜单栏系统监控 &amp; 网络诊断工具</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/macOS-13.0%2B-0A84FF?style=flat-square&logo=apple" alt="macOS 13+" />
+    <img src="https://img.shields.io/badge/Arch-Universal%202%20(Apple%20Silicon%20%2B%20Intel)-34D399?style=flat-square" alt="Universal 2" />
+    <img src="https://img.shields.io/badge/Swift-AppKit%20%2B%20SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" />
+    <img src="https://img.shields.io/badge/Footprint-~12MB%20RAM%20%C2%B7%20~0.2%25%20CPU-8B5CF6?style=flat-square" alt="Lightweight" />
+  </p>
+</div>
+
+---
+
+**PulseBar** 是一款纯原生 Swift（AppKit + SwiftUI）打造的 macOS 菜单栏系统脉搏监控与网络一键诊断修复工具。零第三方依赖，专为低能耗 24/7 常驻而优化，同时提供 macOS 液态玻璃（Liquid Glass）风格的 Bento 仪表盘体验。
+
+## ✨ 核心特性
+
+### 1. 顶部菜单栏双行紧凑监控（零抖动）
+- **五项核心指标一屏尽览**：实时上传/下载网速（`↑ / ↓`）、CPU 占用（`CPU`）、CPU 核心温度（`TMP`）、内存占用（`MEM`）、磁盘占用（`SSD`）。
+- **强制等宽数字 + 固定列宽**：数值跳动绝不引起右侧系统图标左右晃动。
+- **双风格随时切换**：
+  - **仪表增强（默认）**：配双色渐变微缩垂直负载槽、精绘矢量箭头与分级字重。
+  - **纯净双行**：隐藏微缩指示条，极致节省刘海屏菜单栏空间。
+- **智能着色预警**：高负载、高温、高内存压力或低磁盘空间自动过渡为橙/红警示色，支持按需勾选任意常驻模块。
+
+### 2. 液态玻璃 Bento 控制面板（四标签）
+- **概览**：
+  - **CPU &amp; 核心温度**：44 刻度瑞士表盘圆弧仪表、示波器二维网格实时曲线、暖光玻璃核心温度舱（内置全光谱迷你温度条与指针）及多核均衡器（自适应 Apple Silicon 8 核与 Intel 12/16 线程）。
+  - **内存 &amp; 磁盘双栏卡**：对齐 macOS「活动监视器」内存口径（App / 联动 / 压缩 + 压力状态 + Swap）；对齐访达磁盘可用空间 + 实时磁盘读写速率。
+  - **实时网络**：64 位接口计数防 4GB 溢出、双层发光波形曲线与动态量程标尺，点击 `en0 · IP` 胶囊可**一键复制本机 IP**，右侧提供**「网络体检」**直达入口。
+  - **底栏**：常驻系统运行时长、1/5/15 分钟平均负载，以及一键直达系统「活动监视器」。
+- **网络诊断（内置 MacNetworkDoctor 引擎）**：
+  - **一键检测（免密码只读）**：六项全面体检 —— Wi-Fi/IP 与路由、外网连通性、系统/公共 DNS 对比、HTTP/HTTPS/SOCKS/PAC 死代理实测、网络实时时间校对、HTTPS / `nscurl` 原生栈与 **10 张官方核心根证书**信任巡检。
+  - **一键安全修复**：Captive Portal 网页认证自动跳过、首次修复前自动建立多服务原始备份、保留实测可用的代理与内网正常 DNS、公共 DNS 失效自动回退 DHCP、自动对时、离线 SHA-256 强校验补齐 10 张核心根证书。
+  - **还原备份**：随时一键将多服务 DNS 与代理恢复至首次修复前的初始状态。
+  - **规范日志管理**：日志静默归档至 `~/Library/Logs/PulseBar/`（自动保留最近 20 份，不污染桌面），支持一键**脱敏**（隐藏 SSID / 内网 IP 末段 / 代理主机）、**复制剪贴板**、**原生「存储为」导出**与**打开日志目录**。
+- **传感器**：硬件运行概览 + 全硬件温区光谱分布（CPU 性能核 / 能效核 / SoC / GPU / SSD 闪存 / PMU / 电池）+ 按温度降序展开的全部原始传感器读数。
+- **设置**：顶部内置**实时菜单栏模拟预览条**，支持风格切换、5 项模块独立开关、刷新频率（1s / 2s / 3s / 5s）、温度单位（°C / °F）、预警着色开关与登录自动启动（`SMAppService`）。
+
+### 3. 极致轻量与低功耗（Apple M1 实测）
+- **常驻内存**：约 `11–12 MB`（弹出面板关闭时自动卸载 SwiftUI 视图树与 Metal 显存表面）。
+- **常驻 CPU**：约 `0.1% – 0.6%`（1 秒刷新稳态；IOHID/AppleSMC 传感器句柄缓存 + 按面板可见性分层采样 + 顶部栏差量重绘）。
+- **休眠零唤醒**：监听系统休眠与息屏事件自动暂停采集，唤醒后重置采样基线，杜绝唤醒瞬间虚假峰值。
+
+---
+
+## 📦 安装与使用说明
+
+### 系统要求
+- **操作系统**：macOS 13.0 (Ventura) 及以上版本（已验证支持至 macOS 26）
+- **处理器架构**：**Universal 2** 原生支持 **Apple Silicon（M1 / M2 / M3 / M4）** 与 **Intel（x86_64）** Mac
+- **权限说明**：日常监控与网络诊断均**无需 `sudo` / root 权限**；仅执行「一键修复」或「还原备份」修改系统网络配置时会通过 macOS 原生授权窗口请求管理员密码。
+
+### 快速安装（推荐）
+1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，下载最新的 `PulseBar-v1.0.0-macOS-Universal.zip`。
+2. 双击解压，将 **`PulseBar.app`** 拖入 **`/Applications`（应用程序）** 文件夹。
+3. 双击启动，软件以纯菜单栏常驻模式（无 Dock 图标）运行，屏幕右上角将立刻出现实时监控数值。
+
+### 首次启动提示「无法验证开发者」或「已损坏」？
+由于个人开源发布包采用本地 Ad-Hoc 签名（未经过 Apple Developer ID 付费公证），macOS Gatekeeper 首次打开下载的压缩包可能会拦截。可通过以下任一方式放行：
+
+- **方式一（终端一行命令，推荐）**：将应用拖入 `/Applications` 后，在终端执行：
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/PulseBar.app
+  open /Applications/PulseBar.app
+  ```
+- **方式二（图形界面）**：在「应用程序」中**右键**点击 `PulseBar.app` → 选择「打开」；若弹窗未显示「打开」按钮，请打开 **系统设置 → 隐私与安全性**，滑到最底部点击 **「仍要打开」**。
+
+### 日常操作速查
+| 操作 | 效果 |
+| :--- | :--- |
+| **左键点击**顶部栏指标 | 打开 / 收起四标签液态玻璃控制面板 |
+| **右键点击**顶部栏指标 | 弹出快捷菜单（打开面板 / 一键网络体检 / 活动监视器 / 切换风格 / 调整刷新频率 / 退出） |
+| 点击「概览」右上角 **`en0 · IP`** | 一键复制本机局域网 IPv4 地址 |
+| 点击「概览」右上角 **「网络体检」** | 跳转至「网络诊断」页并自动开始只读体检 |
+| 进入「设置」开启 **「登录 macOS 时自动启动」** | 需将 `PulseBar.app` 放入 `/Applications` 后运行即可注册生效 |
+
+### 数据与日志存储位置
+- **偏好设置**：`UserDefaults`（`com.pulsebar.app`）
+- **网络诊断日志归档**：`~/Library/Logs/PulseBar/`（自动轮转保留最近 20 份）
+- **网络修复配置备份**：`~/Library/Application Support/PulseBar/NetworkDoctor/`（`original_backup.env` / `last_backup.env`）
+
+### 彻底卸载
+1. 在设置中关闭「登录 macOS 时自动启动」，右键顶部栏退出 PulseBar。
+2. 删除 `/Applications/PulseBar.app`。
+3. （可选）清理日志与配置：
+   ```bash
+   rm -rf ~/Library/Logs/PulseBar ~/Library/Application\ Support/PulseBar
+   defaults delete com.pulsebar.app 2>/dev/null || true
+   ```
+
+---
+
+## 🔧 底层采集口径说明
+
+| 指标 | Apple Silicon (`arm64`) | Intel (`x86_64`) | 统计口径与特性 |
+| :--- | :--- | :--- | :--- |
+| **CPU 占用** | `host_processor_info` | `host_processor_info` | 逐核 tick 差值，拆分用户 / 系统 / 空闲与分核负载 |
+| **CPU 温度** | `IOHIDEventSystemClient`（`AppleSMC` 兜底） | `AppleSMC` 80 字节内核 ABI（`IOHID` 兜底） | 缓存有效传感器列表；面板关闭时仅低频采 CPU 核心温区 |
+| **内存占用** | `host_statistics64` + `sysctl` | `host_statistics64` + `sysctl` | 对齐活动监视器：`App + 联动 + 压缩` + 内存压力与 Swap |
+| **磁盘占用** | `URLResourceValues` + `IOBlockStorageDriver` | `URLResourceValues` + `IOBlockStorageDriver` | 对齐访达 APFS 可用空间（30s 低频刷新）+ 弹窗内实时读写速率 |
+| **实时网速** | `sysctl (NET_RT_IFLIST2)` | `sysctl (NET_RT_IFLIST2)` | 真 64 位字节计数（杜绝 4GB 溢出），过滤虚拟桥接/回环防双倍计数 |
+
+---
+
+## 🛠 从源码构建（开发者）
+
+需要 macOS 13.0+ 与 Xcode Command Line Tools（Swift 5.10+）：
+
+```bash
+git clone https://github.com/6d616c66/PulseBar.git
+cd PulseBar
+
+# 1. 构建 macOS 13+ Universal 2 (arm64 + x86_64) Release 应用包：dist/PulseBar.app
+./scripts/build_app.sh
+
+# 2. 构建并生成分发用 Release 压缩包与 SHA-256 校验文件
+./scripts/build_app.sh --zip
+
+# 3. 构建、安装到 /Applications 并立即启动
+./scripts/build_app.sh --install --run
+
+# 4. 开发期快速单架构增量编译并运行
+./scripts/build_app.sh --native --run
+
+# 5. 终端硬件采集探针自检（输出一次实时读数后退出）
+./dist/PulseBar.app/Contents/MacOS/PulseBar --probe
+```
+
+### 工程结构
+```text
+PulseBar/
+├── Package.swift
+├── Resources/
+│   ├── AppIconSource.jpg           # 高分辨率图标原图
+│   ├── AppIconPreview.png          # macOS HIG 圆角方框图标预览
+│   ├── AppIcon.icns                # 全尺寸应用图标
+│   └── NetworkDoctor/              # 内置网络诊断/修复/还原脚本与 10 张官方根证书
+├── Sources/PulseBar/
+│   ├── App/                        # 入口、单实例保护、菜单栏渲染与 Popover 控制
+│   ├── Models/                     # 指标快照、历史缓冲、单位格式化与偏好设置
+│   ├── Monitors/                   # CPU / 温度 / 内存 / 磁盘 / 64位网速 / 统一调度器
+│   ├── NetworkDoctor/              # 诊断协议解析、安全提权执行器、日志归档与脱敏
+│   └── UI/                         # 液态玻璃设计系统、刻度仪表、曲线图与四标签面板
+└── scripts/
+    ├── build_app.sh                # 一键构建 Universal 2 .app / .zip / SHA256
+    └── generate_icon.swift         # CoreGraphics macOS 圆角图标生成器
+```
+
+---
+
+## ❓ 常见问题
+
+- **Q：刘海屏 MacBook 顶部菜单栏图标太多，PulseBar 被遮挡怎么办？**
+  - 可打开「设置」切换为 **「纯净双行」** 模式，或关闭不需要常驻的模块（如只留实时网速 + CPU/温度，内存和磁盘点开面板查看）。
+- **Q：为什么不直接上架 Mac App Store？**
+  - 读取 Apple Silicon IOHID 温度传感器、Intel AppleSMC 硬件温度以及执行网络修复脚本均需要关闭 App Sandbox，因此通过 GitHub Releases 开源分发。
+- **Q：开启 VPN 后网速会翻倍吗？**
+  - 不会。PulseBar 只统计物理活跃网卡（`en*` / `pdp_ip*` / `ppp*`），自动排除 `utun*`、`bridge*`、`awdl*`、`lo0` 等虚拟与回环接口，避免重复计数。
