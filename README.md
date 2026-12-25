@@ -4,7 +4,7 @@
   <p><strong>轻量级 macOS 原生顶部菜单栏系统监控 &amp; 网络诊断工具</strong></p>
   <p>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-0A84FF?style=flat-square&logo=apple" alt="macOS 13+" />
-    <img src="https://img.shields.io/badge/Arch-Universal%202%20(Apple%20Silicon%20%2B%20Intel)-34D399?style=flat-square" alt="Universal 2" />
+    <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20(arm64)%20%7C%20Intel%20(x86__64)-34D399?style=flat-square" alt="Apple Silicon & Intel" />
     <img src="https://img.shields.io/badge/Swift-AppKit%20%2B%20SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" />
     <img src="https://img.shields.io/badge/Footprint-~12MB%20RAM%20%C2%B7%20~0.2%25%20CPU-8B5CF6?style=flat-square" alt="Lightweight" />
   </p>
@@ -49,11 +49,13 @@
 
 ### 系统要求
 - **操作系统**：macOS 13.0 (Ventura) 及以上版本（已验证支持至 macOS 26）
-- **处理器架构**：**Universal 2** 原生支持 **Apple Silicon（M1 / M2 / M3 / M4）** 与 **Intel（x86_64）** Mac
+- **处理器架构**：分别提供 **Apple Silicon（M1 / M2 / M3 / M4，`arm64`）** 与 **Intel（`x86_64`）** 独立原生安装包（体积更小，按机型直接选择）
 - **权限说明**：日常监控与网络诊断均**无需 `sudo` / root 权限**；仅执行「一键修复」或「还原备份」修改系统网络配置时会通过 macOS 原生授权窗口请求管理员密码。
 
 ### 快速安装（推荐）
-1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，下载最新的 `PulseBar-v1.0.0-macOS-Universal.zip`。
+1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，按你的 Mac 芯片下载对应版本（可点左上角 ` → 关于本机` 查看芯片类型）：
+   - **M 系列芯片（M1 / M2 / M3 / M4）**：下载 **`PulseBar-v1.0.0-macOS-AppleSilicon-arm64.zip`**
+   - **Intel 芯片 Mac**：下载 **`PulseBar-v1.0.0-macOS-Intel-x86_64.zip`**
 2. 双击解压，将 **`PulseBar.app`** 拖入 **`/Applications`（应用程序）** 文件夹。
 3. 双击启动，软件以纯菜单栏常驻模式（无 Dock 图标）运行，屏幕右上角将立刻出现实时监控数值。
 
@@ -112,16 +114,17 @@
 git clone https://github.com/6d616c66/PulseBar.git
 cd PulseBar
 
-# 1. 构建 macOS 13+ Universal 2 (arm64 + x86_64) Release 应用包：dist/PulseBar.app
-./scripts/build_app.sh
+# 1. 一键分别构建 M 系列 (arm64) 与 Intel (x86_64) 两个独立 Release 压缩包及 SHA-256 校验文件
+./scripts/build_app.sh --split --zip
 
-# 2. 构建并生成分发用 Release 压缩包与 SHA-256 校验文件
-./scripts/build_app.sh --zip
+# 2. 单独构建 Apple Silicon (arm64) 或 Intel (x86_64) 包
+./scripts/build_app.sh --arm64 --zip
+./scripts/build_app.sh --x86_64 --zip
 
-# 3. 构建、安装到 /Applications 并立即启动
+# 3. 构建本机架构、安装到 /Applications 并立即启动
 ./scripts/build_app.sh --install --run
 
-# 4. 开发期快速单架构增量编译并运行
+# 4. 开发期快速构建并运行
 ./scripts/build_app.sh --native --run
 
 # 5. 终端硬件采集探针自检（输出一次实时读数后退出）
@@ -144,7 +147,7 @@ PulseBar/
 │   ├── NetworkDoctor/              # 诊断协议解析、安全提权执行器、日志归档与脱敏
 │   └── UI/                         # 液态玻璃设计系统、刻度仪表、曲线图与四标签面板
 └── scripts/
-    ├── build_app.sh                # 一键构建 Universal 2 .app / .zip / SHA256
+    ├── build_app.sh                # 一键构建 Apple Silicon / Intel 独立 .app / .zip / SHA256
     └── generate_icon.swift         # CoreGraphics macOS 圆角图标生成器
 ```
 
