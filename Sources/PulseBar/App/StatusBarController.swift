@@ -4,6 +4,7 @@ import SwiftUI
 
 enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "概览"
+    case cleaner = "清理"
     case doctor = "网络诊断"
     case sensors = "传感器"
     case settings = "设置"
@@ -20,6 +21,7 @@ final class PopoverNavigationState: ObservableObject {
 final class StatusBarController: NSObject, NSPopoverDelegate {
     private let monitor: SystemMonitorManager
     private let doctor: NetworkDoctorManager
+    private let cleaner: JunkCleanerManager
     private let settings: AppSettings
     private let navigation = PopoverNavigationState()
 
@@ -29,9 +31,15 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var globalClickMonitor: Any?
     private var cancellables: Set<AnyCancellable> = []
 
-    init(monitor: SystemMonitorManager, doctor: NetworkDoctorManager, settings: AppSettings) {
+    init(
+        monitor: SystemMonitorManager,
+        doctor: NetworkDoctorManager,
+        cleaner: JunkCleanerManager,
+        settings: AppSettings
+    ) {
         self.monitor = monitor
         self.doctor = doctor
+        self.cleaner = cleaner
         self.settings = settings
 
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -66,7 +74,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 428, height: 612)
+        popover.contentSize = NSSize(width: 444, height: 616)
         // Intentionally leave contentViewController nil while closed so SwiftUI / RenderBox
         // consumes 0% CPU and frees Metal IOSurface memory when the popover is hidden.
     }
@@ -76,6 +84,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         let rootView = PopoverDashboardView(
             monitor: monitor,
             doctor: doctor,
+            cleaner: cleaner,
             settings: settings,
             navigation: navigation,
             onQuit: { NSApp.terminate(nil) }
@@ -108,9 +117,15 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             }
             .store(in: &cancellables)
 
-        // Keep popover pinned while Network Doctor is running or showing a save/auth panel
-        doctor.$isRunning
-            .combineLatest(doctor.$isPresentingPanel)
+        // Keep popover pinned while Network Doctor or Junk Cleaner is busy or showing a modal panel
+        let doctorBusy = Publishers.CombineLatest(doctor.$isRunning, doctor.$isPresentingPanel)
+            .map { running, panel -> Bool in running || panel }
+        let cleanerBusy = Publishers.CombineLatest(cleaner.$phase, cleaner.$busySingleItemPath)
+            .map { phase, singlePath -> Bool in
+                phase == .scanning || phase == .cleaning || singlePath != nil
+            }
+
+        Publishers.CombineLatest(doctorBusy, cleanerBusy)
             .map { $0 || $1 }
             .removeDuplicates()
             .sink { [weak self] shouldPin in
@@ -123,6 +138,10 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    private var shouldPinPopoverNow: Bool {
+        doctor.shouldPinPopover || cleaner.isBusy
     }
 
     private func refreshStatusView() {
@@ -170,7 +189,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
             contentView.setPopoverActive(true)
-            if !doctor.shouldPinPopover {
+            if !shouldPinPopoverNow {
                 startGlobalClickMonitor()
             }
         }
@@ -187,7 +206,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         stopGlobalClickMonitor()
         monitor.setPopoverVisibility(isOpen: false, tab: navigation.selectedTab)
         // Release SwiftUI hosting tree & Metal surfaces while popover is closed
-        if !doctor.shouldPinPopover {
+        if !shouldPinPopoverNow {
             popover.contentViewController = nil
         }
     }
@@ -214,6 +233,10 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         let openItem = NSMenuItem(title: "打开 PulseBar 仪表盘", action: #selector(menuOpenPopover), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+
+        let cleanerItem = NSMenuItem(title: "垃圾清理 · 一键扫描", action: #selector(menuOpenJunkCleaner), keyEquivalent: "")
+        cleanerItem.target = self
+        menu.addItem(cleanerItem)
 
         let doctorItem = NSMenuItem(title: "网络医生 · 一键体检", action: #selector(menuOpenNetworkDoctor), keyEquivalent: "")
         doctorItem.target = self
@@ -263,6 +286,16 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     @objc private func menuOpenPopover() {
         if let button = statusItem.button {
             togglePopover(anchor: button)
+        }
+    }
+
+    @objc private func menuOpenJunkCleaner() {
+        navigation.selectedTab = .cleaner
+        if let button = statusItem.button, !popover.isShown {
+            togglePopover(anchor: button)
+        }
+        if !cleaner.isBusy && cleaner.phase == .idle {
+            cleaner.startScan()
         }
     }
 

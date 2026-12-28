@@ -194,10 +194,14 @@ enum MetricFormatter {
         }
     }
 
-    /// Decimal byte capacity (GB/TB) matching macOS Finder for Disk sizes
+    /// Decimal byte capacity (B/KB/MB/GB/TB) matching macOS Finder for Disk sizes & Cleaner
     static func decimalBytes(_ bytes: UInt64) -> String {
         let value = Double(bytes)
-        if value < 1_000_000_000 {
+        if value < 1_000 {
+            return "\(bytes) B"
+        } else if value < 1_000_000 {
+            return String(format: "%.0f KB", value / 1_000.0)
+        } else if value < 1_000_000_000 {
             return String(format: "%.1f MB", value / 1_000_000.0)
         } else if value < 1_000_000_000_000 {
             return String(format: "%.1f GB", value / 1_000_000_000.0)

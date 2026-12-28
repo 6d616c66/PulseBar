@@ -475,9 +475,9 @@ final class NetworkDoctorManager: ObservableObject {
         appendLog("[信息] 「还原备份」：支持随时恢复首次修复前的原始 DNS 与代理配置。")
     }
 
-    private static let maxDisplayedLogEntries = 1_200
+    static let maxDisplayedLogEntries = 1_200
 
-    private func processIncomingData(_ chunk: Data) {
+    func processIncomingData(_ chunk: Data) {
         guard !chunk.isEmpty else { return }
         rawByteBuffer.append(chunk)
         let newline = UInt8(ascii: "\n")
@@ -500,7 +500,7 @@ final class NetworkDoctorManager: ObservableObject {
         }
     }
 
-    private func flushByteBuffer() {
+    func flushByteBuffer() {
         guard !rawByteBuffer.isEmpty else { return }
         let line = decodeLine(rawByteBuffer)
         rawByteBuffer.removeAll(keepingCapacity: false)
@@ -600,7 +600,7 @@ final class NetworkDoctorManager: ObservableObject {
 
     // MARK: - Privacy Redaction & Report Saving
 
-    private func redactReport(_ text: String) -> String {
+    func redactReport(_ text: String) -> String {
         var out = text
         let patterns: [(String, String)] = [
             ("(Current (?:Wi-Fi|AirPort) Network:\\s*).+", "$1[已脱敏]"),
@@ -658,7 +658,7 @@ final class NetworkDoctorManager: ObservableObject {
         }
     }
 
-    private func pruneArchivedLogs(in directoryPath: String, keepingLatest limit: Int) {
+    func pruneArchivedLogs(in directoryPath: String, keepingLatest limit: Int) {
         let fm = FileManager.default
         let dirURL = URL(fileURLWithPath: directoryPath)
         guard let items = try? fm.contentsOfDirectory(

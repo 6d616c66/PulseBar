@@ -5,6 +5,7 @@ import SwiftUI
 struct PopoverDashboardView: View {
     @ObservedObject var monitor: SystemMonitorManager
     @ObservedObject var doctor: NetworkDoctorManager
+    @ObservedObject var cleaner: JunkCleanerManager
     @ObservedObject var settings: AppSettings
     @ObservedObject var navigation: PopoverNavigationState
     let onQuit: () -> Void
@@ -50,6 +51,8 @@ struct PopoverDashboardView: View {
                     switch navigation.selectedTab {
                     case .overview:
                         overviewTab
+                    case .cleaner:
+                        JunkCleanerTabView(cleaner: cleaner, disk: monitor.snapshot.disk)
                     case .doctor:
                         NetworkDoctorTabView(doctor: doctor)
                     case .sensors:
@@ -64,7 +67,7 @@ struct PopoverDashboardView: View {
                 footerBar
             }
         }
-        .frame(width: 428, height: 612)
+        .frame(width: 444, height: 616)
     }
 
     // MARK: - Liquid Glass Ambient Backdrop
@@ -159,6 +162,18 @@ struct PopoverDashboardView: View {
         let thumbStroke = isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.06)
         let thumbShadow = Color.black.opacity(isDark ? 0.28 : 0.08)
 
+        let indicatorColor: Color? = {
+            if tab == .doctor && (doctor.overallState == .fail || doctor.overallState == .warn || doctor.isRunning) {
+                return doctor.isRunning
+                    ? PulsePalette.cpuCyan
+                    : (doctor.overallState == .fail ? PulsePalette.critical : PulsePalette.warning)
+            }
+            if tab == .cleaner && (cleaner.isBusy || (cleaner.phase == .scanned && cleaner.selectedBytes >= 100_000_000)) {
+                return cleaner.isBusy ? PulsePalette.cpuCyan : PulsePalette.diskEnd
+            }
+            return nil
+        }()
+
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                 navigation.selectedTab = tab
@@ -166,20 +181,16 @@ struct PopoverDashboardView: View {
         } label: {
             HStack(spacing: 3) {
                 Text(tab.rawValue)
-                    .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
-                if tab == .doctor && (doctor.overallState == .fail || doctor.overallState == .warn || doctor.isRunning) {
+                if let indicatorColor {
                     Circle()
-                        .fill(
-                            doctor.isRunning
-                                ? PulsePalette.cpuCyan
-                                : (doctor.overallState == .fail ? PulsePalette.critical : PulsePalette.warning)
-                        )
+                        .fill(indicatorColor)
                         .frame(width: 4.5, height: 4.5)
                 }
             }
-            .padding(.horizontal, 8.5)
+            .padding(.horizontal, 7.5)
             .padding(.vertical, 5)
             .foregroundStyle(isSelected ? .primary : .secondary)
             .background {
@@ -419,10 +430,32 @@ struct PopoverDashboardView: View {
         let accent = PulsePalette.diskColor(disk.usagePercent)
 
         return GlassCard(padding: 12, accentTint: accent) {
-            HStack {
+            HStack(spacing: 5) {
                 Text("磁盘")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        navigation.selectedTab = .cleaner
+                    }
+                    if cleaner.phase == .idle && !cleaner.isBusy {
+                        cleaner.startScan()
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(PulsePalette.diskEnd)
+                        Text("清理")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(PulsePalette.diskEnd)
+                    }
+                    .padding(.horizontal, 6.5)
+                    .padding(.vertical, 2.5)
+                }
+                .buttonStyle(SubtlePillButtonStyle())
+                .help("一键扫描与清理系统及开发缓存")
+
                 FrostedMetaBadge(text: "余 \(MetricFormatter.decimalBytes(disk.availableBytes))")
             }
 

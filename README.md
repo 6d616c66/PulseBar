@@ -24,12 +24,21 @@
   - **纯净双行**：隐藏微缩指示条，极致节省刘海屏菜单栏空间。
 - **智能着色预警**：高负载、高温、高内存压力或低磁盘空间自动过渡为橙/红警示色，支持按需勾选任意常驻模块。
 
-### 2. 液态玻璃 Bento 控制面板（四标签）
+### 2. 液态玻璃 Bento 控制面板（五标签）
 - **概览**：
   - **CPU &amp; 核心温度**：44 刻度瑞士表盘圆弧仪表、示波器二维网格实时曲线、暖光玻璃核心温度舱（内置全光谱迷你温度条与指针）及多核均衡器（自适应 Apple Silicon 8 核与 Intel 12/16 线程）。
-  - **内存 &amp; 磁盘双栏卡**：对齐 macOS「活动监视器」内存口径（App / 联动 / 压缩 + 压力状态 + Swap）；对齐访达磁盘可用空间 + 实时磁盘读写速率。
+  - **内存 &amp; 磁盘双栏卡**：对齐 macOS「活动监视器」内存口径（App / 联动 / 压缩 + 压力状态 + Swap）；对齐访达磁盘可用空间 + 实时磁盘读写速率 + 一键「清理」直达入口。
   - **实时网络**：64 位接口计数防 4GB 溢出、双层发光波形曲线与动态量程标尺，点击 `en0 · IP` 胶囊可**一键复制本机 IP**，右侧提供**「网络体检」**直达入口。
   - **底栏**：常驻系统运行时长、1/5/15 分钟平均负载，以及一键直达系统「活动监视器」。
+- **清理（开发者深度优化 · 一键查询与安全清理）**：
+  - **10 大分类零重复统计 + 技术栈快捷筛选**（`全部 / 开发专项 / Apple / 前端 / JVM·安卓 / Py·Go·Rust / IDE / 系统通用`）：
+    - **Apple / iOS**：Xcode `DerivedData` / `Previews` / `CoreSimulator` / `SwiftPM` / `CocoaPods` / `Carthage` / `Tuist`；另单列 **Xcode 真机调试符号**（`iOS/watchOS/tvOS DeviceSupport`，默认不勾选，可展开按旧系统版本定向单删，绝不误删 `Archives`）。
+    - **前端 / Node.js**：Bun / npm / Yarn / pnpm / TypeScript / Electron / Cypress / Vite / Turbo 缓存。
+    - **Android / JVM**：Gradle 缓存与守护日志 / Android 构建缓存 / Kotlin / Android Studio 缓存。
+    - **Python / Go / Rust / Brew**：Homebrew / pip / uv / Poetry / ruff / mypy / Go `go-build` 与 `mod/cache/download` / Cargo registry / Zig / ccache（自动跳过 Conda 硬链接环境与 HuggingFace AI 大模型）。
+    - **IDE 与编辑器**：JetBrains / VS Code / Cursor / Windsurf / Zed 纯缓存与旧 `.vsix` 安装包（保留设置、插件与工作区）。
+    - **系统通用**：第三方应用缓存（自动跳过 Apple 系统保护项）、浏览器 HTTP 缓存、应用与崩溃日志、废纸篓（默认不勾选）。
+  - **透明可控**：Swift 并发高速扫描；支持展开每类占用前 8 大目录，逐项跳转访达核对或**一键定向单删**；白名单前缀校验 + 跳过符号链接与锁定文件，清理后自动刷新顶部栏磁盘可用空间。
 - **网络诊断（内置 MacNetworkDoctor 引擎）**：
   - **一键检测（免密码只读）**：六项全面体检 —— Wi-Fi/IP 与路由、外网连通性、系统/公共 DNS 对比、HTTP/HTTPS/SOCKS/PAC 死代理实测、网络实时时间校对、HTTPS / `nscurl` 原生栈与 **10 张官方核心根证书**信任巡检。
   - **一键安全修复**：Captive Portal 网页认证自动跳过、首次修复前自动建立多服务原始备份、保留实测可用的代理与内网正常 DNS、公共 DNS 失效自动回退 DHCP、自动对时、离线 SHA-256 强校验补齐 10 张核心根证书。
@@ -54,8 +63,8 @@
 
 ### 快速安装（推荐）
 1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，按你的 Mac 芯片下载对应版本（可点左上角 ` → 关于本机` 查看芯片类型）：
-   - **M 系列芯片（M1 / M2 / M3 / M4）**：下载 **`PulseBar-v1.0.0-macOS-AppleSilicon-arm64.zip`**
-   - **Intel 芯片 Mac**：下载 **`PulseBar-v1.0.0-macOS-Intel-x86_64.zip`**
+   - **M 系列芯片（M1 / M2 / M3 / M4）**：下载 **`PulseBar-v1.1.0-macOS-AppleSilicon-arm64.zip`**
+   - **Intel 芯片 Mac**：下载 **`PulseBar-v1.1.0-macOS-Intel-x86_64.zip`**
 2. 双击解压，将 **`PulseBar.app`** 拖入 **`/Applications`（应用程序）** 文件夹。
 3. 双击启动，软件以纯菜单栏常驻模式（无 Dock 图标）运行，屏幕右上角将立刻出现实时监控数值。
 
@@ -72,8 +81,9 @@
 ### 日常操作速查
 | 操作 | 效果 |
 | :--- | :--- |
-| **左键点击**顶部栏指标 | 打开 / 收起四标签液态玻璃控制面板 |
-| **右键点击**顶部栏指标 | 弹出快捷菜单（打开面板 / 一键网络体检 / 活动监视器 / 切换风格 / 调整刷新频率 / 退出） |
+| **左键点击**顶部栏指标 | 打开 / 收起五标签液态玻璃控制面板 |
+| **右键点击**顶部栏指标 | 弹出快捷菜单（打开面板 / 垃圾清理一键扫描 / 一键网络体检 / 活动监视器 / 切换风格 / 调整刷新频率 / 退出） |
+| 点击「概览」磁盘卡 **「清理」** | 跳转至「清理」页并自动一键查询可释放缓存 |
 | 点击「概览」右上角 **`en0 · IP`** | 一键复制本机局域网 IPv4 地址 |
 | 点击「概览」右上角 **「网络体检」** | 跳转至「网络诊断」页并自动开始只读体检 |
 | 进入「设置」开启 **「登录 macOS 时自动启动」** | 需将 `PulseBar.app` 放入 `/Applications` 后运行即可注册生效 |
@@ -127,8 +137,12 @@ cd PulseBar
 # 4. 开发期快速构建并运行
 ./scripts/build_app.sh --native --run
 
-# 5. 终端硬件采集探针自检（输出一次实时读数后退出）
+# 5. 运行自动化单元测试套件（21 项 XCTest，含清理器防越界/防软链攻击沙箱测试）
+swift test
+
+# 6. 终端硬件与只读垃圾扫描探针自检（不修改系统或删除文件）
 ./dist/PulseBar.app/Contents/MacOS/PulseBar --probe
+./dist/PulseBar.app/Contents/MacOS/PulseBar --probe-junk
 ```
 
 ### 工程结构
@@ -140,12 +154,10 @@ PulseBar/
 │   ├── AppIconPreview.png          # macOS HIG 圆角方框图标预览
 │   ├── AppIcon.icns                # 全尺寸应用图标
 │   └── NetworkDoctor/              # 内置网络诊断/修复/还原脚本与 10 张官方根证书
-├── Sources/PulseBar/
-│   ├── App/                        # 入口、单实例保护、菜单栏渲染与 Popover 控制
-│   ├── Models/                     # 指标快照、历史缓冲、单位格式化与偏好设置
-│   ├── Monitors/                   # CPU / 温度 / 内存 / 磁盘 / 64位网速 / 统一调度器
-│   ├── NetworkDoctor/              # 诊断协议解析、安全提权执行器、日志归档与脱敏
-│   └── UI/                         # 液态玻璃设计系统、刻度仪表、曲线图与四标签面板
+├── Sources/
+│   ├── PulseBar/                   # PulseBarCore 核心库（App / Cleaner / Models / Monitors / NetworkDoctor / UI）
+│   └── PulseBarApp/                # 可执行入口
+├── Tests/PulseBarTests/            # 21 项自动化 XCTest 单元测试套件
 └── scripts/
     ├── build_app.sh                # 一键构建 Apple Silicon / Intel 独立 .app / .zip / SHA256
     └── generate_icon.swift         # CoreGraphics macOS 圆角图标生成器

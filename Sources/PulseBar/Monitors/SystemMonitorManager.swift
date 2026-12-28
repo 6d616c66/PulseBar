@@ -102,6 +102,10 @@ final class SystemMonitorManager: ObservableObject {
         timer = nil
     }
 
+    func refreshDiskCapacityNow() {
+        triggerSampleNow(forceDiskCapacity: true, forceTemperature: false)
+    }
+
     func setPopoverVisibility(isOpen: Bool, tab: DashboardTab) {
         let wasOpen = isPopoverOpen
         let previousTab = activeTab

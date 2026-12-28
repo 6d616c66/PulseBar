@@ -7,11 +7,12 @@ let package = Package(
         .macOS(.v13)
     ],
     products: [
+        .library(name: "PulseBarCore", targets: ["PulseBarCore"]),
         .executable(name: "PulseBar", targets: ["PulseBar"])
     ],
     targets: [
-        .executableTarget(
-            name: "PulseBar",
+        .target(
+            name: "PulseBarCore",
             path: "Sources/PulseBar",
             linkerSettings: [
                 .linkedFramework("AppKit"),
@@ -19,6 +20,16 @@ let package = Package(
                 .linkedFramework("IOKit"),
                 .linkedFramework("ServiceManagement")
             ]
+        ),
+        .executableTarget(
+            name: "PulseBar",
+            dependencies: ["PulseBarCore"],
+            path: "Sources/PulseBarApp"
+        ),
+        .testTarget(
+            name: "PulseBarTests",
+            dependencies: ["PulseBarCore"],
+            path: "Tests/PulseBarTests"
         )
     ]
 )

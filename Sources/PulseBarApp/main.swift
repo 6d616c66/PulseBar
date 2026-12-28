@@ -1,0 +1,3 @@
+import PulseBarCore
+
+PulseBarEntry.run()
