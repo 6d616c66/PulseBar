@@ -4,6 +4,31 @@ enum MemoryPressureLevel: String, Sendable {
     case normal = "正常"
     case warning = "偏高"
     case critical = "吃紧"
+
+    func localized(_ lang: ResolvedLanguage) -> String {
+        switch (self, lang) {
+        case (.normal, .zh): return "正常"
+        case (.warning, .zh): return "偏高"
+        case (.critical, .zh): return "吃紧"
+        case (.normal, .en): return "Normal"
+        case (.warning, .en): return "Elevated"
+        case (.critical, .en): return "Critical"
+        }
+    }
+}
+
+enum NetworkSpeedUnit: String, CaseIterable, Identifiable, Sendable {
+    case bytesPerSecond = "B/s"
+    case bitsPerSecond = "bps"
+
+    var id: String { rawValue }
+}
+
+enum NetworkScopeMode: String, CaseIterable, Identifiable, Sendable {
+    case allPhysical = "all"
+    case primaryOnly = "primary"
+
+    var id: String { rawValue }
 }
 
 struct CPUMetrics: Sendable {
@@ -31,6 +56,20 @@ enum ThermalCategory: String, CaseIterable, Sendable {
     case pmu = "PMU 电源"
     case battery = "电池"
     case other = "其他"
+
+    func localized(_ lang: ResolvedLanguage) -> String {
+        guard lang == .en else { return rawValue }
+        switch self {
+        case .cpuPerformance: return "CPU P-Core"
+        case .cpuEfficiency: return "CPU E-Core"
+        case .soc: return "SoC Die"
+        case .gpu: return "GPU"
+        case .ssd: return "SSD NAND"
+        case .pmu: return "PMU Power"
+        case .battery: return "Battery"
+        case .other: return "Other"
+        }
+    }
 }
 
 struct ThermalGroup: Identifiable, Sendable {
@@ -92,6 +131,32 @@ struct NetworkMetrics: Sendable {
     var activeInterfaces: [String] = []
 }
 
+struct BatteryMetrics: Sendable {
+    var isPresent: Bool = false
+    var chargePercent: Int = 0
+    var healthPercent: Double? = nil
+    var cycleCount: Int = 0
+    var isCharging: Bool = false
+    var externalConnected: Bool = false
+    var powerWatts: Double = 0
+    var adapterWatts: Int? = nil
+    var timeRemainingMinutes: Int? = nil
+    var temperatureCelsius: Double? = nil
+}
+
+struct ProcessUsageEntry: Identifiable, Sendable {
+    var id: Int32 { pid }
+    let pid: Int32
+    let name: String
+    let cpuPercent: Double
+    let memoryBytes: UInt64
+}
+
+struct ProcessMetrics: Sendable {
+    var topByCPU: [ProcessUsageEntry] = []
+    var topByMemory: [ProcessUsageEntry] = []
+}
+
 struct SystemInfoMetrics: Sendable {
     var uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     var loadAverage1m: Double = 0
@@ -106,6 +171,8 @@ struct MetricsSnapshot: Sendable {
     var memory: MemoryMetrics = MemoryMetrics()
     var disk: DiskMetrics = DiskMetrics()
     var network: NetworkMetrics = NetworkMetrics()
+    var battery: BatteryMetrics = BatteryMetrics()
+    var processes: ProcessMetrics = ProcessMetrics()
     var system: SystemInfoMetrics = SystemInfoMetrics()
 }
 
@@ -137,44 +204,81 @@ struct MetricHistory: Sendable {
 }
 
 enum MetricFormatter {
-    /// Fixed-width friendly compact speed string for the menu bar, e.g. " 12.4K", "  1.2M", "  512B"
-    static func compactSpeed(_ bytesPerSecond: Double) -> String {
-        let value = max(0, bytesPerSecond)
-        if value < 1_000 {
-            return String(format: "%4.0fB", value)
-        } else if value < 1_000_000 {
-            let kb = value / 1_024.0
-            if kb < 10 {
-                return String(format: "%4.1fK", kb)
-            } else if kb < 100 {
-                return String(format: "%4.1fK", kb)
+    static func compactSpeed(_ bytesPerSecond: Double, unit: NetworkSpeedUnit = .bytesPerSecond) -> String {
+        let parts = compactSpeedParts(bytesPerSecond, unit: unit)
+        return "\(parts.number)\(parts.unit)"
+    }
+
+    /// Splits compact speed into numeric part and unit part for refined typographic hierarchy in the menu bar.
+    static func compactSpeedParts(
+        _ bytesPerSecond: Double,
+        unit: NetworkSpeedUnit = .bytesPerSecond
+    ) -> (number: String, unit: String) {
+        let raw = max(0, bytesPerSecond)
+        switch unit {
+        case .bytesPerSecond:
+            if raw < 1_000 {
+                return (String(format: "%.0f", raw), "B")
+            } else if raw < 1_000_000 {
+                let kb = raw / 1_024.0
+                return kb < 100
+                    ? (String(format: "%.1f", kb), "K")
+                    : (String(format: "%.0f", kb), "K")
+            } else if raw < 1_000_000_000 {
+                let mb = raw / 1_048_576.0
+                return mb < 100
+                    ? (String(format: "%.1f", mb), "M")
+                    : (String(format: "%.0f", mb), "M")
             } else {
-                return String(format: "%4.0fK", kb)
+                let gb = raw / 1_073_741_824.0
+                return (String(format: "%.1f", gb), "G")
             }
-        } else if value < 1_000_000_000 {
-            let mb = value / 1_048_576.0
-            if mb < 100 {
-                return String(format: "%4.1fM", mb)
+        case .bitsPerSecond:
+            let bits = raw * 8.0
+            if bits < 1_000 {
+                return (String(format: "%.0f", bits), "b")
+            } else if bits < 1_000_000 {
+                let kb = bits / 1_000.0
+                return kb < 100
+                    ? (String(format: "%.1f", kb), "k")
+                    : (String(format: "%.0f", kb), "k")
+            } else if bits < 1_000_000_000 {
+                let mb = bits / 1_000_000.0
+                return mb < 100
+                    ? (String(format: "%.1f", mb), "m")
+                    : (String(format: "%.0f", mb), "m")
             } else {
-                return String(format: "%4.0fM", mb)
+                let gb = bits / 1_000_000_000.0
+                return (String(format: "%.1f", gb), "g")
             }
-        } else {
-            let gb = value / 1_073_741_824.0
-            return String(format: "%4.1fG", gb)
         }
     }
 
-    /// Detailed speed string for popover, e.g. "1.24 MB/s"
-    static func detailedSpeed(_ bytesPerSecond: Double) -> String {
+    /// Detailed speed string for popover, e.g. "1.24 MB/s" or "9.92 Mbps"
+    static func detailedSpeed(_ bytesPerSecond: Double, unit: NetworkSpeedUnit = .bytesPerSecond) -> String {
         let value = max(0, bytesPerSecond)
-        if value < 1_024 {
-            return String(format: "%.0f B/s", value)
-        } else if value < 1_048_576 {
-            return String(format: "%.1f KB/s", value / 1_024.0)
-        } else if value < 1_073_741_824 {
-            return String(format: "%.2f MB/s", value / 1_048_576.0)
-        } else {
-            return String(format: "%.2f GB/s", value / 1_073_741_824.0)
+        switch unit {
+        case .bytesPerSecond:
+            if value < 1_024 {
+                return String(format: "%.0f B/s", value)
+            } else if value < 1_048_576 {
+                return String(format: "%.1f KB/s", value / 1_024.0)
+            } else if value < 1_073_741_824 {
+                return String(format: "%.2f MB/s", value / 1_048_576.0)
+            } else {
+                return String(format: "%.2f GB/s", value / 1_073_741_824.0)
+            }
+        case .bitsPerSecond:
+            let bits = value * 8.0
+            if bits < 1_000 {
+                return String(format: "%.0f bps", bits)
+            } else if bits < 1_000_000 {
+                return String(format: "%.1f Kbps", bits / 1_000.0)
+            } else if bits < 1_000_000_000 {
+                return String(format: "%.2f Mbps", bits / 1_000_000.0)
+            } else {
+                return String(format: "%.2f Gbps", bits / 1_000_000_000.0)
+            }
         }
     }
 
@@ -225,42 +329,31 @@ enum MetricFormatter {
         }
     }
 
-    /// Splits compact speed into numeric part and unit part for refined typographic hierarchy in the menu bar.
-    static func compactSpeedParts(_ bytesPerSecond: Double) -> (number: String, unit: String) {
-        let value = max(0, bytesPerSecond)
-        if value < 1_000 {
-            return (String(format: "%.0f", value), "B")
-        } else if value < 1_000_000 {
-            let kb = value / 1_024.0
-            if kb < 100 {
-                return (String(format: "%.1f", kb), "K")
-            } else {
-                return (String(format: "%.0f", kb), "K")
-            }
-        } else if value < 1_000_000_000 {
-            let mb = value / 1_048_576.0
-            if mb < 100 {
-                return (String(format: "%.1f", mb), "M")
-            } else {
-                return (String(format: "%.0f", mb), "M")
-            }
-        } else {
-            let gb = value / 1_073_741_824.0
-            return (String(format: "%.1f", gb), "G")
-        }
-    }
-
-    static func uptimeString(_ seconds: TimeInterval) -> String {
+    static func uptimeString(_ seconds: TimeInterval, lang: ResolvedLanguage = .zh) -> String {
         let totalMinutes = Int(max(0, seconds)) / 60
         let days = totalMinutes / (60 * 24)
         let hours = (totalMinutes % (60 * 24)) / 60
         let minutes = totalMinutes % 60
-        if days > 0 {
-            return "\(days)天 \(hours)时"
-        } else if hours > 0 {
-            return "\(hours)时 \(minutes)分"
-        } else {
+        switch lang {
+        case .zh:
+            if days > 0 { return "\(days)天 \(hours)时" }
+            if hours > 0 { return "\(hours)时 \(minutes)分" }
             return "\(max(1, minutes))分钟"
+        case .en:
+            if days > 0 { return "\(days)d \(hours)h" }
+            if hours > 0 { return "\(hours)h \(minutes)m" }
+            return "\(max(1, minutes))m"
+        }
+    }
+
+    static func batteryTimeString(_ minutes: Int, lang: ResolvedLanguage = .zh) -> String {
+        let h = minutes / 60
+        let m = minutes % 60
+        switch lang {
+        case .zh:
+            return h > 0 ? "\(h)时\(m)分" : "\(m)分钟"
+        case .en:
+            return h > 0 ? "\(h)h \(m)m" : "\(m)m"
         }
     }
 

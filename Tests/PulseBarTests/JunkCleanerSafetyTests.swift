@@ -50,7 +50,7 @@ final class JunkCleanerSafetyTests: XCTestCase {
         var resultsByID: [JunkCategoryID: CategoryScanOutput] = [:]
         var allRemovablePaths: [String] = []
 
-        for def in defs {
+        for def in defs where def.strategy == .filesystemPaths {
             let output = JunkCleanerManager.scanCategory(def)
             resultsByID[def.id] = output
             allRemovablePaths.append(contentsOf: output.removablePaths)
@@ -71,9 +71,9 @@ final class JunkCleanerSafetyTests: XCTestCase {
         XCTAssertEqual(resultsByID[.userLogs]?.itemCount, 1)
         XCTAssertEqual(resultsByID[.trash]?.itemCount, 1)
 
-        // Verify caution flags: only DeviceSupport and Trash are opt-in caution items
+        // Verify caution flags: DeviceSupport, Docker, and Trash are opt-in caution items
         let cautionIDs = Set(defs.filter(\.isCaution).map(\.id))
-        XCTAssertEqual(cautionIDs, [.xcodeDeviceSupport, .trash])
+        XCTAssertEqual(cautionIDs, [.xcodeDeviceSupport, .dockerCache, .trash])
 
         // Clean all scanned paths and verify protected files remain 100% intact
         let allowedRoots = JunkCleanerManager.allowedDeletionRoots(homeDirectory: sandboxHome.path)
@@ -135,5 +135,59 @@ final class JunkCleanerSafetyTests: XCTestCase {
         XCTAssertGreaterThan(result.freedBytes, 0)
         XCTAssertFalse(fm.fileExists(atPath: oldProject.path))
         XCTAssertTrue(fm.fileExists(atPath: activeProject.path), "Sibling DerivedData project should remain intact")
+    }
+
+    func testDockerHumanSizeParsing() {
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("0B"), 0)
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("48.5kB"), 48_500)
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("320MB"), 320_000_000)
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("1.42GB"), 1_420_000_000)
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("2.5TB"), 2_500_000_000_000)
+        XCTAssertEqual(JunkCleanerEngine.parseDockerHumanSize("invalid"), 0)
+    }
+
+    func testDormantWorkspaceScannerAndWhitelistDeletion() throws {
+        let workspace = sandboxHome.appendingPathComponent("Projects")
+        let oldProj = workspace.appendingPathComponent("old-web-app")
+        let freshProj = workspace.appendingPathComponent("active-web-app")
+
+        // Create >1MB node_modules in both projects + an important source folder in oldProj
+        let oldNodeMod = try createFile("Projects/old-web-app/node_modules/bundle.bin", byteCount: 1_200_000)
+        let oldSrc = try createFile("Projects/old-web-app/src/index.ts", byteCount: 4_096)
+        _ = try createFile("Projects/active-web-app/node_modules/bundle.bin", byteCount: 1_200_000)
+
+        // Backdate old-web-app modification date to 60 days ago (after creating children so dir mtime sticks)
+        let sixtyDaysAgo = Date().addingTimeInterval(-60 * 86_400)
+        try fm.setAttributes([.modificationDate: sixtyDaysAgo], ofItemAtPath: oldProj.path)
+
+        let found = JunkCleanerEngine.scanDormantProjects(in: workspace.path, dormantDays: 30)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.projectName, "old-web-app")
+        XCTAssertEqual(found.first?.artifactName, "node_modules")
+        XCTAssertGreaterThanOrEqual(found.first?.daysInactive ?? 0, 59)
+
+        // Whitelist safety: MUST refuse deleting non-artifact folder (`src`) or anything outside workspace
+        let refusedSrc = JunkCleanerEngine.cleanDormantArtifact(
+            path: oldProj.appendingPathComponent("src").path,
+            workspaceRoot: workspace.path
+        )
+        XCTAssertEqual(refusedSrc, 0)
+        XCTAssertTrue(fm.fileExists(atPath: oldSrc.path))
+
+        let refusedOutside = JunkCleanerEngine.cleanDormantArtifact(
+            path: sandboxHome.appendingPathComponent("node_modules").path,
+            workspaceRoot: workspace.path
+        )
+        XCTAssertEqual(refusedOutside, 0)
+
+        // Approved deletion of dormant node_modules succeeds while preserving src & active project
+        let freed = JunkCleanerEngine.cleanDormantArtifact(
+            path: try XCTUnwrap(found.first?.path),
+            workspaceRoot: workspace.path
+        )
+        XCTAssertGreaterThanOrEqual(freed, 1_000_000)
+        XCTAssertFalse(fm.fileExists(atPath: oldNodeMod.path))
+        XCTAssertTrue(fm.fileExists(atPath: oldSrc.path))
+        XCTAssertTrue(fm.fileExists(atPath: freshProj.appendingPathComponent("node_modules").path))
     }
 }

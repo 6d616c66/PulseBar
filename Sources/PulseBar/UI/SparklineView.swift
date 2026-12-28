@@ -151,6 +151,7 @@ struct SparklineView: View {
 struct DualTelemetryChart: View {
     let downloadValues: [Double]
     let uploadValues: [Double]
+    var speedUnit: NetworkSpeedUnit = .bytesPerSecond
 
     var body: some View {
         let rawPeak = max(downloadValues.max() ?? 0, uploadValues.max() ?? 0)
@@ -178,7 +179,7 @@ struct DualTelemetryChart: View {
                 showBeacon: true
             )
 
-            Text(MetricFormatter.detailedSpeed(scalePeak))
+            Text(MetricFormatter.detailedSpeed(scalePeak, unit: speedUnit))
                 .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(.secondary.opacity(0.85))
                 .padding(.horizontal, 5)

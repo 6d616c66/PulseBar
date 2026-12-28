@@ -1,18 +1,27 @@
 import Foundation
 import ServiceManagement
 
-enum TemperatureUnit: String, CaseIterable, Identifiable {
+enum TemperatureUnit: String, CaseIterable, Identifiable, Sendable {
     case celsius = "°C"
     case fahrenheit = "°F"
 
     var id: String { rawValue }
 }
 
-enum StatusBarStyle: String, CaseIterable, Identifiable {
+enum StatusBarStyle: String, CaseIterable, Identifiable, Sendable {
     case enhanced = "仪表增强"
     case minimal = "纯净双行"
 
     var id: String { rawValue }
+
+    func localized(_ lang: ResolvedLanguage) -> String {
+        switch (self, lang) {
+        case (.enhanced, .zh): return "仪表增强"
+        case (.minimal, .zh): return "纯净双行"
+        case (.enhanced, .en): return "Enhanced"
+        case (.minimal, .en): return "Minimal"
+        }
+    }
 }
 
 @MainActor
@@ -24,9 +33,13 @@ final class AppSettings: ObservableObject {
         static let showTemperature = "pulsebar.showTemperature"
         static let showMemory = "pulsebar.showMemory"
         static let showDisk = "pulsebar.showDisk"
+        static let showBattery = "pulsebar.showBattery"
         static let useColorAlerts = "pulsebar.useColorAlerts"
         static let temperatureUnit = "pulsebar.temperatureUnit"
         static let statusBarStyle = "pulsebar.statusBarStyle"
+        static let networkSpeedUnit = "pulsebar.networkSpeedUnit"
+        static let networkScope = "pulsebar.networkScope"
+        static let language = "pulsebar.language"
     }
 
     private let defaults = UserDefaults.standard
@@ -55,6 +68,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showDisk, forKey: Keys.showDisk) }
     }
 
+    @Published var showBattery: Bool {
+        didSet { defaults.set(showBattery, forKey: Keys.showBattery) }
+    }
+
     @Published var useColorAlerts: Bool {
         didSet { defaults.set(useColorAlerts, forKey: Keys.useColorAlerts) }
     }
@@ -67,10 +84,30 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(statusBarStyle.rawValue, forKey: Keys.statusBarStyle) }
     }
 
+    @Published var networkSpeedUnit: NetworkSpeedUnit {
+        didSet { defaults.set(networkSpeedUnit.rawValue, forKey: Keys.networkSpeedUnit) }
+    }
+
+    @Published var networkScope: NetworkScopeMode {
+        didSet { defaults.set(networkScope.rawValue, forKey: Keys.networkScope) }
+    }
+
+    @Published var language: AppLanguage {
+        didSet { defaults.set(language.rawValue, forKey: Keys.language) }
+    }
+
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String? = nil
 
     static let availableIntervals: [TimeInterval] = [1.0, 2.0, 3.0, 5.0]
+
+    nonisolated static var currentAppVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.0"
+    }
+
+    var resolvedLanguage: ResolvedLanguage {
+        language.resolve()
+    }
 
     init() {
         let savedInterval = defaults.double(forKey: Keys.refreshInterval)
@@ -81,6 +118,7 @@ final class AppSettings: ObservableObject {
         self.showTemperature = defaults.object(forKey: Keys.showTemperature) as? Bool ?? true
         self.showMemory = defaults.object(forKey: Keys.showMemory) as? Bool ?? true
         self.showDisk = defaults.object(forKey: Keys.showDisk) as? Bool ?? true
+        self.showBattery = defaults.object(forKey: Keys.showBattery) as? Bool ?? false
         self.useColorAlerts = defaults.object(forKey: Keys.useColorAlerts) as? Bool ?? true
 
         if let rawUnit = defaults.string(forKey: Keys.temperatureUnit),
@@ -97,18 +135,43 @@ final class AppSettings: ObservableObject {
             self.statusBarStyle = .enhanced
         }
 
+        if let rawNetUnit = defaults.string(forKey: Keys.networkSpeedUnit),
+           let parsedNetUnit = NetworkSpeedUnit(rawValue: rawNetUnit) {
+            self.networkSpeedUnit = parsedNetUnit
+        } else {
+            self.networkSpeedUnit = .bytesPerSecond
+        }
+
+        if let rawScope = defaults.string(forKey: Keys.networkScope),
+           let parsedScope = NetworkScopeMode(rawValue: rawScope) {
+            self.networkScope = parsedScope
+        } else {
+            self.networkScope = .allPhysical
+        }
+
+        if let rawLang = defaults.string(forKey: Keys.language),
+           let parsedLang = AppLanguage(rawValue: rawLang) {
+            self.language = parsedLang
+        } else {
+            self.language = .system
+        }
+
         self.launchAtLogin = Self.currentLaunchAtLoginState()
     }
 
     var hasAnyVisibleModule: Bool {
-        showNetwork || showCPU || showTemperature || showMemory || showDisk
+        showNetwork || showCPU || showTemperature || showMemory || showDisk || showBattery
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
         launchAtLoginError = nil
         guard Bundle.main.bundleURL.pathExtension == "app" else {
             launchAtLogin = false
-            launchAtLoginError = "请通过打包后的 PulseBar.app 开启开机自启"
+            launchAtLoginError = L10n.t(
+                "请通过打包后的 PulseBar.app 开启开机自启",
+                "Please open from packaged PulseBar.app to enable Launch at Login",
+                lang: resolvedLanguage
+            )
             return
         }
         do {

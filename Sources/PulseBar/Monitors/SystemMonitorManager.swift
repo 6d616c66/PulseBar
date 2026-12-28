@@ -18,12 +18,16 @@ final class SystemMonitorManager: ObservableObject {
         var showTemperature: Bool = true
         var showMemory: Bool = true
         var showDisk: Bool = true
+        var showBattery: Bool = false
+        var networkScope: NetworkScopeMode = .allPhysical
 
         var needsCPU: Bool { isPopoverOpen || showCPU }
         var needsTemperature: Bool { isPopoverOpen || showTemperature }
         var needsMemory: Bool { isPopoverOpen || showMemory }
         var needsDisk: Bool { isPopoverOpen || showDisk }
         var needsNetwork: Bool { isPopoverOpen || showNetwork }
+        var needsBattery: Bool { isPopoverOpen || showBattery }
+        var needsProcesses: Bool { isPopoverOpen && activeTab == .overview }
         var tempMode: TemperatureMonitor.DetailMode {
             (isPopoverOpen && activeTab == .sensors) ? .allSensors : .cpuOnly
         }
@@ -58,6 +62,8 @@ final class SystemMonitorManager: ObservableObject {
     private let diskMonitor = DiskMonitor()
     private let networkMonitor = NetworkMonitor()
     private let temperatureMonitor = TemperatureMonitor()
+    private let batteryMonitor = BatteryMonitor()
+    private let processMonitor = ProcessMonitor()
 
     private let profileBox: ProfileBox
     private var isPopoverOpen = false
@@ -78,7 +84,9 @@ final class SystemMonitorManager: ObservableObject {
                 showCPU: settings.showCPU,
                 showTemperature: settings.showTemperature,
                 showMemory: settings.showMemory,
-                showDisk: settings.showDisk
+                showDisk: settings.showDisk,
+                showBattery: settings.showBattery,
+                networkScope: settings.networkScope
             )
         )
         observeSettings()
@@ -94,7 +102,7 @@ final class SystemMonitorManager: ObservableObject {
 
     func start() {
         scheduleTimer(interval: settings.refreshInterval, isPopoverOpen: isPopoverOpen)
-        triggerSampleNow(forceDiskCapacity: true, forceTemperature: true)
+        triggerSampleNow(forceDiskCapacity: true, forceTemperature: true, forceBattery: true)
     }
 
     func stop() {
@@ -103,7 +111,21 @@ final class SystemMonitorManager: ObservableObject {
     }
 
     func refreshDiskCapacityNow() {
-        triggerSampleNow(forceDiskCapacity: true, forceTemperature: false)
+        triggerSampleNow(forceDiskCapacity: true, forceTemperature: false, forceBattery: false)
+    }
+
+    func applyPreviewState(snapshot: MetricsSnapshot, history: MetricHistory) {
+        self.snapshot = snapshot
+        self.history = history
+        objectWillChange.send()
+    }
+
+    func terminateProcess(pid: Int32) -> Bool {
+        let ok = ProcessMonitor.terminateProcess(pid: pid)
+        if ok {
+            triggerSampleNow(forceDiskCapacity: false, forceTemperature: false, forceBattery: false)
+        }
+        return ok
     }
 
     func setPopoverVisibility(isOpen: Bool, tab: DashboardTab) {
@@ -113,15 +135,24 @@ final class SystemMonitorManager: ObservableObject {
         activeTab = tab
         syncSamplingProfile()
 
+        if !isOpen && wasOpen {
+            let proc = processMonitor
+            sampleQueue.async { proc.resetBaseline() }
+        }
+
         if wasOpen != isOpen && !isPausedForSleep {
             scheduleTimer(interval: settings.refreshInterval, isPopoverOpen: isOpen)
         }
 
         if isOpen {
-            // Immediately refresh detailed metrics when opening popover or switching to Sensors tab
             let enteringSensors = (tab == .sensors && previousTab != .sensors)
-            if !wasOpen || enteringSensors {
-                triggerSampleNow(forceDiskCapacity: !wasOpen, forceTemperature: enteringSensors || !wasOpen)
+            let enteringOverview = (tab == .overview && previousTab != .overview)
+            if !wasOpen || enteringSensors || enteringOverview {
+                triggerSampleNow(
+                    forceDiskCapacity: !wasOpen,
+                    forceTemperature: enteringSensors || !wasOpen,
+                    forceBattery: enteringSensors || !wasOpen
+                )
             }
         }
     }
@@ -135,7 +166,9 @@ final class SystemMonitorManager: ObservableObject {
                 showCPU: settings.showCPU,
                 showTemperature: settings.showTemperature,
                 showMemory: settings.showMemory,
-                showDisk: settings.showDisk
+                showDisk: settings.showDisk,
+                showBattery: settings.showBattery,
+                networkScope: settings.networkScope
             )
         )
     }
@@ -198,20 +231,21 @@ final class SystemMonitorManager: ObservableObject {
         let cpu = cpuMonitor
         let disk = diskMonitor
         let net = networkMonitor
+        let proc = processMonitor
         sampleQueue.async {
             cpu.resetBaseline()
             disk.resetBaseline()
             net.resetBaseline()
+            proc.resetBaseline()
         }
         scheduleTimer(interval: settings.refreshInterval, isPopoverOpen: isPopoverOpen)
-        triggerSampleNow(forceDiskCapacity: true, forceTemperature: true)
+        triggerSampleNow(forceDiskCapacity: true, forceTemperature: true, forceBattery: true)
     }
 
     private func scheduleTimer(interval: TimeInterval, isPopoverOpen: Bool) {
         timer?.cancel()
 
         let safeInterval = max(0.5, interval)
-        // Larger leeway when popover is hidden enables macOS timer coalescing to save battery.
         let leeway: DispatchTimeInterval = isPopoverOpen ? .milliseconds(80) : .milliseconds(250)
 
         let newTimer = DispatchSource.makeTimerSource(queue: sampleQueue)
@@ -226,6 +260,8 @@ final class SystemMonitorManager: ObservableObject {
         let disk = diskMonitor
         let network = networkMonitor
         let temp = temperatureMonitor
+        let battery = batteryMonitor
+        let process = processMonitor
         let box = profileBox
 
         newTimer.setEventHandler { [weak self] in
@@ -236,9 +272,12 @@ final class SystemMonitorManager: ObservableObject {
                 disk: disk,
                 network: network,
                 temperature: temp,
+                battery: battery,
+                process: process,
                 profile: profile,
                 forceDiskCapacity: false,
-                forceTemperature: false
+                forceTemperature: false,
+                forceBattery: false
             )
             Task { @MainActor [weak self] in
                 self?.apply(nextSnapshot)
@@ -249,12 +288,14 @@ final class SystemMonitorManager: ObservableObject {
         newTimer.resume()
     }
 
-    private func triggerSampleNow(forceDiskCapacity: Bool, forceTemperature: Bool) {
+    private func triggerSampleNow(forceDiskCapacity: Bool, forceTemperature: Bool, forceBattery: Bool) {
         let cpu = cpuMonitor
         let memory = memoryMonitor
         let disk = diskMonitor
         let network = networkMonitor
         let temp = temperatureMonitor
+        let battery = batteryMonitor
+        let process = processMonitor
         let box = profileBox
 
         sampleQueue.async { [weak self] in
@@ -265,9 +306,12 @@ final class SystemMonitorManager: ObservableObject {
                 disk: disk,
                 network: network,
                 temperature: temp,
+                battery: battery,
+                process: process,
                 profile: profile,
                 forceDiskCapacity: forceDiskCapacity,
-                forceTemperature: forceTemperature
+                forceTemperature: forceTemperature,
+                forceBattery: forceBattery
             )
             Task { @MainActor [weak self] in
                 self?.apply(nextSnapshot)
@@ -276,7 +320,6 @@ final class SystemMonitorManager: ObservableObject {
     }
 
     private func apply(_ next: MetricsSnapshot) {
-        // Atomic single SwiftUI invalidation — and ONLY notify SwiftUI when popover is actually visible!
         if isPopoverOpen {
             objectWillChange.send()
         }
@@ -291,9 +334,12 @@ final class SystemMonitorManager: ObservableObject {
         disk: DiskMonitor,
         network: NetworkMonitor,
         temperature: TemperatureMonitor,
+        battery: BatteryMonitor,
+        process: ProcessMonitor,
         profile: SamplingProfile,
         forceDiskCapacity: Bool,
-        forceTemperature: Bool
+        forceTemperature: Bool,
+        forceBattery: Bool
     ) -> MetricsSnapshot {
         let open = profile.isPopoverOpen
 
@@ -314,8 +360,16 @@ final class SystemMonitorManager: ObservableObject {
             : DiskMetrics()
 
         let netSample = profile.needsNetwork
-            ? network.sample(includeIPInfo: open)
+            ? network.sample(includeIPInfo: open, scope: profile.networkScope)
             : NetworkMetrics()
+
+        let batterySample = profile.needsBattery
+            ? battery.sample(force: forceBattery)
+            : BatteryMetrics()
+
+        let processSample = profile.needsProcesses
+            ? process.sample(topCount: 5)
+            : ProcessMetrics()
 
         var loads = [Double](repeating: 0, count: 3)
         if open {
@@ -329,6 +383,8 @@ final class SystemMonitorManager: ObservableObject {
             memory: memSample,
             disk: diskSample,
             network: netSample,
+            battery: batterySample,
+            processes: processSample,
             system: SystemInfoMetrics(
                 uptime: open ? ProcessInfo.processInfo.systemUptime : 0,
                 loadAverage1m: loads[0],

@@ -51,9 +51,51 @@ final class SystemMonitorsTests: XCTestCase {
     func testNetworkMonitor64BitCounters() {
         let monitor = NetworkMonitor()
         Thread.sleep(forTimeInterval: 0.15)
-        let sample = monitor.sample(includeIPInfo: true)
-        XCTAssertGreaterThanOrEqual(sample.downloadBytesPerSec, 0)
-        XCTAssertGreaterThanOrEqual(sample.uploadBytesPerSec, 0)
+        let sampleAll = monitor.sample(includeIPInfo: true, scope: .allPhysical)
+        XCTAssertGreaterThanOrEqual(sampleAll.downloadBytesPerSec, 0)
+        XCTAssertGreaterThanOrEqual(sampleAll.uploadBytesPerSec, 0)
+
+        Thread.sleep(forTimeInterval: 0.1)
+        let samplePrimary = monitor.sample(includeIPInfo: true, scope: .primaryOnly)
+        XCTAssertGreaterThanOrEqual(samplePrimary.downloadBytesPerSec, 0)
+        XCTAssertGreaterThanOrEqual(samplePrimary.uploadBytesPerSec, 0)
+        monitor.resetBaseline()
+    }
+
+    func testBatteryMonitorReading() {
+        let monitor = BatteryMonitor()
+        let sample = monitor.sample(force: true)
+        if sample.isPresent {
+            XCTAssertGreaterThanOrEqual(sample.chargePercent, 0)
+            XCTAssertLessThanOrEqual(sample.chargePercent, 100)
+            XCTAssertGreaterThanOrEqual(sample.cycleCount, 0)
+            if let health = sample.healthPercent {
+                XCTAssertGreaterThan(health, 10)
+                XCTAssertLessThanOrEqual(health, 120)
+            }
+        }
+    }
+
+    func testProcessMonitorAndTerminationSafety() {
+        let monitor = ProcessMonitor()
+        _ = monitor.sample(topCount: 5)
+        Thread.sleep(forTimeInterval: 0.15)
+        let sample = monitor.sample(topCount: 5)
+
+        XCTAssertFalse(sample.topByMemory.isEmpty)
+        XCTAssertLessThanOrEqual(sample.topByMemory.count, 5)
+        XCTAssertLessThanOrEqual(sample.topByCPU.count, 5)
+
+        // Verify memory ordering descending
+        if sample.topByMemory.count >= 2 {
+            XCTAssertGreaterThanOrEqual(sample.topByMemory[0].memoryBytes, sample.topByMemory[1].memoryBytes)
+        }
+
+        // Protected PIDs (launchd=1, low kernel PIDs, and self) MUST be refused
+        XCTAssertFalse(ProcessMonitor.terminateProcess(pid: 1))
+        XCTAssertFalse(ProcessMonitor.terminateProcess(pid: 50))
+        XCTAssertFalse(ProcessMonitor.terminateProcess(pid: getpid()))
+
         monitor.resetBaseline()
     }
 

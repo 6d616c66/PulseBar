@@ -146,6 +146,7 @@ struct ThermalSpectrumBar: View {
     let label: String
     let sensorCount: Int
     let unit: TemperatureUnit
+    var lang: ResolvedLanguage = .zh
 
     private let minTemp = 20.0
     private let maxTemp = 95.0
@@ -170,7 +171,7 @@ struct ThermalSpectrumBar: View {
                 Spacer()
                 HStack(spacing: 6) {
                     if abs(maxCelsius - averageCelsius) >= 0.6 {
-                        Text("峰 \(MetricFormatter.temperature(maxCelsius, unit: unit, compact: true))")
+                        Text("\(L10n.t("峰", "Pk", lang: lang)) \(MetricFormatter.temperature(maxCelsius, unit: unit, compact: true))")
                             .font(.system(size: 9.5, design: .monospaced))
                             .foregroundStyle(.secondary)
                     }
@@ -269,18 +270,19 @@ struct LiveMenuBarPreview: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
+        let lang = settings.resolvedLanguage
         let enhanced = settings.statusBarStyle == .enhanced
         let alerts = settings.useColorAlerts
-        let up = MetricFormatter.compactSpeedParts(snapshot.network.uploadBytesPerSec)
-        let down = MetricFormatter.compactSpeedParts(snapshot.network.downloadBytesPerSec)
+        let up = MetricFormatter.compactSpeedParts(snapshot.network.uploadBytesPerSec, unit: settings.networkSpeedUnit)
+        let down = MetricFormatter.compactSpeedParts(snapshot.network.downloadBytesPerSec, unit: settings.networkSpeedUnit)
 
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("顶部菜单栏实时预览")
+                Text(L10n.t("顶部菜单栏实时预览", "Live Menu Bar Preview", lang: lang))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                FrostedMetaBadge(text: settings.statusBarStyle.rawValue)
+                FrostedMetaBadge(text: settings.statusBarStyle.localized(lang))
             }
 
             HStack(spacing: 0) {
@@ -354,6 +356,40 @@ struct LiveMenuBarPreview: View {
                                         tint: alerts && snapshot.disk.usagePercent >= 85 ? PulsePalette.diskColor(snapshot.disk.usagePercent) : nil
                                     )
                                 }
+                            }
+                            .frame(width: 48)
+                        }
+                    }
+
+                    if settings.showBattery && snapshot.battery.isPresent {
+                        if settings.showNetwork || settings.showCPU || settings.showTemperature || settings.showMemory || settings.showDisk {
+                            previewDivider
+                        }
+                        HStack(spacing: 3.5) {
+                            if enhanced {
+                                previewGradientMiniBar(
+                                    fraction: Double(snapshot.battery.chargePercent) / 100.0,
+                                    topColor: alerts ? PulsePalette.download : .white.opacity(0.8),
+                                    bottomColor: alerts ? PulsePalette.cpuCyan : .white.opacity(0.55)
+                                )
+                            }
+                            VStack(alignment: .trailing, spacing: 0.5) {
+                                previewScalarRow(
+                                    tag: "BAT",
+                                    value: "\(snapshot.battery.chargePercent)",
+                                    unit: "%",
+                                    tint: alerts && snapshot.battery.chargePercent <= 20 ? PulsePalette.critical : nil
+                                )
+                                let absW = abs(snapshot.battery.powerWatts)
+                                let pwrVal = absW >= 0.4
+                                    ? String(format: "%@%.0f", snapshot.battery.powerWatts >= 0 ? "+" : "-", absW)
+                                    : (snapshot.battery.externalConnected ? "AC" : "0")
+                                previewScalarRow(
+                                    tag: "PWR",
+                                    value: pwrVal,
+                                    unit: absW >= 0.4 ? "W" : "",
+                                    tint: alerts && snapshot.battery.isCharging ? PulsePalette.download : nil
+                                )
                             }
                             .frame(width: 48)
                         }

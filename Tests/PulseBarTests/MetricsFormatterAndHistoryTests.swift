@@ -55,6 +55,31 @@ final class MetricsFormatterAndHistoryTests: XCTestCase {
         XCTAssertEqual(MetricFormatter.uptimeString(30), "1分钟")
         XCTAssertEqual(MetricFormatter.uptimeString(3600 * 3 + 60 * 15), "3时 15分")
         XCTAssertEqual(MetricFormatter.uptimeString(86400 * 2 + 3600 * 5), "2天 5时")
+        XCTAssertEqual(MetricFormatter.uptimeString(30, lang: .en), "1m")
+        XCTAssertEqual(MetricFormatter.uptimeString(3600 * 3 + 60 * 15, lang: .en), "3h 15m")
+        XCTAssertEqual(MetricFormatter.uptimeString(86400 * 2 + 3600 * 5, lang: .en), "2d 5h")
+    }
+
+    func testBitsPerSecondFormattingAndLocalization() {
+        let kbps = MetricFormatter.compactSpeedParts(12_500, unit: .bitsPerSecond) // 100 kbps
+        XCTAssertEqual(kbps.number, "100")
+        XCTAssertEqual(kbps.unit, "k")
+
+        let mbps = MetricFormatter.compactSpeedParts(1_250_000, unit: .bitsPerSecond) // 10.0 Mbps
+        XCTAssertEqual(mbps.number, "10.0")
+        XCTAssertEqual(mbps.unit, "m")
+
+        XCTAssertEqual(MetricFormatter.detailedSpeed(125_000, unit: .bitsPerSecond), "1.00 Mbps")
+        XCTAssertEqual(MetricFormatter.detailedSpeed(125_000_000, unit: .bitsPerSecond), "1.00 Gbps")
+
+        XCTAssertEqual(MetricFormatter.batteryTimeString(135, lang: .zh), "2时15分")
+        XCTAssertEqual(MetricFormatter.batteryTimeString(135, lang: .en), "2h 15m")
+        XCTAssertEqual(MetricFormatter.batteryTimeString(45, lang: .en), "45m")
+
+        XCTAssertEqual(AppLanguage.system.resolve(preferredLanguages: ["zh-Hans-CN"]), .zh)
+        XCTAssertEqual(AppLanguage.system.resolve(preferredLanguages: ["en-US"]), .en)
+        XCTAssertEqual(AppLanguage.zh.resolve(preferredLanguages: ["en-US"]), .zh)
+        XCTAssertEqual(AppLanguage.en.resolve(preferredLanguages: ["zh-Hans-CN"]), .en)
     }
 
     func testMetricHistoryRingBufferEviction() {

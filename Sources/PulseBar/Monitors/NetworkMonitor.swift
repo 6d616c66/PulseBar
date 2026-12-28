@@ -25,14 +25,20 @@ final class NetworkMonitor: @unchecked Sendable {
         lastUptime = ProcessInfo.processInfo.systemUptime
     }
 
-    func sample(includeIPInfo: Bool = true) -> NetworkMetrics {
+    func sample(includeIPInfo: Bool = true, scope: NetworkScopeMode = .allPhysical) -> NetworkMetrics {
         let now = ProcessInfo.processInfo.systemUptime
         let currentCounters = readInterfaceCounters64()
 
-        if includeIPInfo && ((now - lastIPCheckTime) >= 10.0 || cachedIPInfo.ip == nil) {
+        let needsPrimaryLookup = includeIPInfo || scope == .primaryOnly
+        if needsPrimaryLookup && ((now - lastIPCheckTime) >= 10.0 || cachedIPInfo.ip == nil) {
             cachedIPInfo = readPrimaryIPv4Info()
             lastIPCheckTime = now
         }
+
+        let activeNames = currentCounters.keys.sorted()
+        let primary = cachedIPInfo.interface != "—"
+            ? cachedIPInfo.interface
+            : (activeNames.first ?? "—")
 
         let dt = now - lastUptime
         var deltaDown: UInt64 = 0
@@ -40,6 +46,9 @@ final class NetworkMonitor: @unchecked Sendable {
 
         if dt > 0.1, !previousCounters.isEmpty {
             for (name, curr) in currentCounters {
+                if scope == .primaryOnly && primary != "—" && name != primary {
+                    continue
+                }
                 guard let prev = previousCounters[name] else { continue }
                 if curr.ibytes >= prev.ibytes {
                     deltaDown &+= (curr.ibytes - prev.ibytes)
@@ -58,11 +67,6 @@ final class NetworkMonitor: @unchecked Sendable {
 
         let downSpeed = dt > 0.1 ? Double(deltaDown) / dt : 0
         let upSpeed = dt > 0.1 ? Double(deltaUp) / dt : 0
-
-        let activeNames = currentCounters.keys.sorted()
-        let primary = cachedIPInfo.interface != "—"
-            ? cachedIPInfo.interface
-            : (activeNames.first ?? "—")
 
         return NetworkMetrics(
             uploadBytesPerSec: upSpeed,

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NetworkDoctorTabView: View {
     @ObservedObject var doctor: NetworkDoctorManager
+    var lang: ResolvedLanguage = .zh
     @Environment(\.colorScheme) private var colorScheme
 
     private let gridColumns = [
@@ -62,7 +63,7 @@ struct NetworkDoctorTabView: View {
 
                 VStack(alignment: .leading, spacing: 2.5) {
                     HStack(spacing: 6) {
-                        Text("网络诊断")
+                        Text(L10n.t("网络诊断", "Network Doctor", lang: lang))
                             .font(.system(size: 12.5, weight: .bold))
                         StatusPill(text: doctor.overallBadgeText, color: stateColor, showDot: true)
                         Spacer(minLength: 2)
@@ -109,7 +110,7 @@ struct NetworkDoctorTabView: View {
             HStack(spacing: 7) {
                 if doctor.isRunning && !doctor.isPrivilegedTask {
                     actionButton(
-                        title: "停止检测",
+                        title: L10n.t("停止检测", "Stop", lang: lang),
                         icon: "stop.fill",
                         fillColors: [PulsePalette.critical, Color(red: 0.82, green: 0.20, blue: 0.24)],
                         foreground: .white,
@@ -119,7 +120,7 @@ struct NetworkDoctorTabView: View {
                     }
                 } else {
                     actionButton(
-                        title: "一键检测",
+                        title: L10n.t("一键检测", "Diagnose", lang: lang),
                         icon: "stethoscope",
                         fillColors: [PulsePalette.cpuBlue, PulsePalette.cpuCyan],
                         foreground: .white,
@@ -130,7 +131,7 @@ struct NetworkDoctorTabView: View {
                 }
 
                 actionButton(
-                    title: "一键修复",
+                    title: L10n.t("一键修复", "Repair", lang: lang),
                     icon: "wrench.and.screwdriver.fill",
                     fillColors: [Color(red: 0.06, green: 0.65, blue: 0.45), PulsePalette.download],
                     foreground: .white,
@@ -143,7 +144,7 @@ struct NetworkDoctorTabView: View {
                 }
 
                 secondaryActionButton(
-                    title: "还原",
+                    title: L10n.t("还原", "Restore", lang: lang),
                     icon: "arrow.uturn.backward",
                     tint: doctor.hasBackup ? PulsePalette.warning : .secondary,
                     isEnabled: !doctor.isRunning && doctor.hasBackup
@@ -152,17 +153,17 @@ struct NetworkDoctorTabView: View {
                         doctor.requestRestore()
                     }
                 }
-                .help(doctor.hasBackup ? "还原首次一键修复前的原始 DNS 与代理设置" : "执行过一键修复后将自动生成备份")
+                .help(doctor.hasBackup ? L10n.t("还原首次一键修复前的原始 DNS 与代理设置", "Restore original DNS & proxy settings from backup", lang: lang) : L10n.t("执行过一键修复后将自动生成备份", "Backup is created automatically before first repair", lang: lang))
 
                 secondaryActionButton(
-                    title: "测网页",
+                    title: L10n.t("测网页", "Test Web", lang: lang),
                     icon: "safari",
                     tint: .secondary,
                     isEnabled: true
                 ) {
                     doctor.openTestWebpage()
                 }
-                .help("在默认浏览器中打开 https://www.baidu.com 验证连通性")
+                .help(L10n.t("在默认浏览器中打开 https://www.baidu.com 验证连通性", "Open browser to test live web connectivity", lang: lang))
             }
 
             // Inline Liquid Glass Confirmation Banner (never triggers external NSAlert closing popover)
@@ -236,10 +237,10 @@ struct NetworkDoctorTabView: View {
     private var diagnosticMatrixCard: some View {
         GlassCard(padding: 11) {
             HStack {
-                Text("六项核心诊断")
+                Text(L10n.t("六项核心诊断", "6-Point Diagnostics", lang: lang))
                     .font(.system(size: 11.5, weight: .semibold))
                 Spacer()
-                FrostedMetaBadge(text: "含 10 张离线官方根证书")
+                FrostedMetaBadge(text: L10n.t("含 10 张离线官方根证书", "10 Offline Root CAs", lang: lang))
             }
 
             LazyVGrid(columns: gridColumns, spacing: 8) {
@@ -297,7 +298,7 @@ struct NetworkDoctorTabView: View {
     private var liveTerminalCard: some View {
         GlassCard(padding: 11) {
             HStack(spacing: 5) {
-                Text("实时诊断日志")
+                Text(L10n.t("实时诊断日志", "Live Diagnostic Console", lang: lang))
                     .font(.system(size: 11.5, weight: .semibold))
 
                 if let feedback = doctor.reportFeedback {
@@ -309,14 +310,13 @@ struct NetworkDoctorTabView: View {
 
                 Spacer(minLength: 4)
 
-                // Privacy Redaction Toggle Chip
                 Button {
                     doctor.redactReports.toggle()
                 } label: {
                     HStack(spacing: 3) {
                         Image(systemName: doctor.redactReports ? "eye.slash.fill" : "eye.slash")
                             .font(.system(size: 8.5, weight: .semibold))
-                        Text("脱敏")
+                        Text(L10n.t("脱敏", "Redact", lang: lang))
                             .font(.system(size: 9, weight: .medium))
                     }
                     .foregroundStyle(doctor.redactReports ? PulsePalette.cpuCyan : .secondary)
@@ -339,24 +339,24 @@ struct NetworkDoctorTabView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .help("开启后复制、导出与归档日志会自动隐藏 Wi-Fi 名称、内网 IP 末段和代理主机名")
+                .help(L10n.t("开启后复制、导出与归档日志会自动隐藏 Wi-Fi 名称、内网 IP 末段和代理主机名", "Redacts Wi-Fi SSID, LAN IP suffix, and proxy hostnames when copying/exporting", lang: lang))
 
-                microToolbarButton("复制", disabled: false) {
+                microToolbarButton(L10n.t("复制", "Copy", lang: lang), disabled: false) {
                     doctor.copyLogsToClipboard()
                 }
-                .help("复制日志到剪贴板")
+                .help(L10n.t("复制日志到剪贴板", "Copy logs to clipboard", lang: lang))
 
-                microToolbarButton("导出", disabled: doctor.isRunning) {
+                microToolbarButton(L10n.t("导出", "Export", lang: lang), disabled: doctor.isRunning) {
                     doctor.exportReportWithSavePanel()
                 }
-                .help("选择位置导出诊断报告（默认下载目录）")
+                .help(L10n.t("选择位置导出诊断报告（默认下载目录）", "Export diagnostic report", lang: lang))
 
-                microToolbarButton("日志", disabled: false) {
+                microToolbarButton(L10n.t("日志", "Logs", lang: lang), disabled: false) {
                     doctor.revealLogsInFinder()
                 }
-                .help("在访达中打开 ~/Library/Logs/PulseBar 日志归档目录")
+                .help(L10n.t("在访达中打开 ~/Library/Logs/PulseBar 日志归档目录", "Reveal ~/Library/Logs/PulseBar in Finder", lang: lang))
 
-                microToolbarButton("清空", disabled: doctor.isRunning) {
+                microToolbarButton(L10n.t("清空", "Clear", lang: lang), disabled: doctor.isRunning) {
                     doctor.clearLogs()
                 }
             }

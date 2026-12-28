@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Split macOS Releases & Publish
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Unit Tests
+        run: swift test
+
+      - name: Build Apple Silicon (arm64) & Intel (x86_64) Split Packages
+        run: |
+          chmod +x scripts/build_app.sh
+          ./scripts/build_app.sh --split --zip
+
+      - name: Verify Architectures & Minimum macOS 13.0 Target
+        run: |
+          lipo -info dist/AppleSilicon/PulseBar.app/Contents/MacOS/PulseBar | grep -q "arm64"
+          lipo -info dist/Intel/PulseBar.app/Contents/MacOS/PulseBar | grep -q "x86_64"
+          otool -l dist/AppleSilicon/PulseBar.app/Contents/MacOS/PulseBar | grep -q "minos 13.0"
+          otool -l dist/Intel/PulseBar.app/Contents/MacOS/PulseBar | grep -q "minos 13.0"
+          cat dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/PulseBar-*-macOS-AppleSilicon-arm64.zip
+            dist/PulseBar-*-macOS-Intel-x86_64.zip
+            dist/SHA256SUMS.txt

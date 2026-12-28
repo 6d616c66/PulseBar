@@ -58,7 +58,7 @@ final class NetworkDoctorTests: XCTestCase {
         let manager = NetworkDoctorManager()
         let sampleLog = """
         当前网络: Current Wi-Fi Network: Office_Secret_5G
-        接口 en0 IPv4: 10.182.8.245, 网关: 192.168.1.1, 内网段: 172.20.4.88
+        接口 en0 IPv4: 10.20.30.245, 网关: 192.168.1.1, 内网段: 172.20.4.88
         公共 DNS: 223.5.5.5, 8.8.8.8
         已启用系统 HTTP 代理: corp-proxy.internal.local:8080
         """
@@ -67,7 +67,7 @@ final class NetworkDoctorTests: XCTestCase {
         XCTAssertFalse(redacted.contains("Office_Secret_5G"))
         XCTAssertTrue(redacted.contains("Current Wi-Fi Network: [已脱敏]"))
 
-        XCTAssertTrue(redacted.contains("10.182.8.***"))
+        XCTAssertTrue(redacted.contains("10.20.30.***"))
         XCTAssertTrue(redacted.contains("192.168.1.***"))
         XCTAssertTrue(redacted.contains("172.20.4.***"))
 
