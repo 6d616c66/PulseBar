@@ -38,10 +38,12 @@ final class StatusBarMetricsView: NSView {
 
     private var columns: [Column] = []
     private var isPopoverActive = false
+    private var lastSnapshot: MetricsSnapshot?
+    private weak var lastSettings: AppSettings?
 
-    private let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 9.2, weight: .semibold)
-    private let unitFont = NSFont.systemFont(ofSize: 7.4, weight: .medium)
-    private let labelFont = NSFont.systemFont(ofSize: 7.2, weight: .bold)
+    private let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .bold)
+    private let unitFont = NSFont.systemFont(ofSize: 7.8, weight: .semibold)
+    private let labelFont = NSFont.systemFont(ofSize: 7.6, weight: .bold)
     private let rightAlignStyle: NSParagraphStyle = {
         let style = NSMutableParagraphStyle()
         style.alignment = .right
@@ -50,13 +52,29 @@ final class StatusBarMetricsView: NSView {
 
     private let sidePadding: CGFloat = 7
     private let columnGap: CGFloat = 9
-    private let barWidth: CGFloat = 2.6
-    private let barSpacing: CGFloat = 3.6
+    private let barWidth: CGFloat = 2.8
+    private let barSpacing: CGFloat = 3.8
 
     override var isFlipped: Bool { true }
 
     /// Pass mouse events directly through to NSStatusBarButton.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if let snapshot = lastSnapshot, let settings = lastSettings {
+            _ = update(snapshot: snapshot, settings: settings, isPopoverActive: isPopoverActive)
+        }
+        needsDisplay = true
+    }
+
+    private var isDarkMenuBar: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private var primaryInk: NSColor {
+        isDarkMenuBar ? .white : .black
+    }
 
     func setPopoverActive(_ active: Bool) {
         guard isPopoverActive != active else { return }
@@ -66,8 +84,11 @@ final class StatusBarMetricsView: NSView {
 
     @discardableResult
     func update(snapshot: MetricsSnapshot, settings: AppSettings, isPopoverActive: Bool) -> (width: CGFloat, needsRedraw: Bool) {
+        self.lastSnapshot = snapshot
+        self.lastSettings = settings
         let activeChanged = (self.isPopoverActive != isPopoverActive)
         self.isPopoverActive = isPopoverActive
+        let dark = isDarkMenuBar
         let enhanced = settings.statusBarStyle == .enhanced
         let alerts = settings.useColorAlerts
         let speedUnit = settings.networkSpeedUnit
@@ -82,7 +103,7 @@ final class StatusBarMetricsView: NSView {
 
             nextColumns.append(
                 Column(
-                    width: 47,
+                    width: 49,
                     miniBar: nil,
                     top: RowItem(
                         lead: .uploadArrow(active: upActive, tinted: alerts),
@@ -113,7 +134,7 @@ final class StatusBarMetricsView: NSView {
 
         if settings.showCPU {
             let cpuPct = snapshot.cpu.totalUsage
-            let cpuColor = Self.cpuNSColor(usage: cpuPct, alerts: alerts)
+            let cpuColor = Self.cpuNSColor(usage: cpuPct, alerts: alerts, dark: dark)
             entries.append(
                 ScalarEntry(
                     primary: RowItem(
@@ -130,7 +151,7 @@ final class StatusBarMetricsView: NSView {
                     ),
                     gaugeFraction: min(max(cpuPct / 100.0, 0), 1),
                     gaugeColor: cpuColor,
-                    pairBottomColor: alerts ? NSColor.systemGreen : NSColor.labelColor.withAlphaComponent(0.55)
+                    pairBottomColor: alerts ? Self.paletteGreen(dark: dark) : primaryInk.withAlphaComponent(0.75)
                 )
             )
         }
@@ -139,7 +160,7 @@ final class StatusBarMetricsView: NSView {
             let tempC = snapshot.temperature.cpuCelsius
             let (tempNum, tempUnit) = Self.temperatureParts(tempC, unit: settings.temperatureUnit)
             let (peakNum, peakUnit) = Self.temperatureParts(snapshot.temperature.cpuMaxCelsius, unit: settings.temperatureUnit)
-            let tempColor = Self.tempNSColor(celsius: tempC, alerts: alerts)
+            let tempColor = Self.tempNSColor(celsius: tempC, alerts: alerts, dark: dark)
             let tempFrac = min(max(((tempC ?? 30) - 25.0) / 75.0, 0), 1)
             entries.append(
                 ScalarEntry(
@@ -164,7 +185,7 @@ final class StatusBarMetricsView: NSView {
 
         if settings.showMemory {
             let memPct = snapshot.memory.usagePercent
-            let memColor = Self.memoryNSColor(level: snapshot.memory.pressureLevel, percent: memPct, alerts: alerts)
+            let memColor = Self.memoryNSColor(level: snapshot.memory.pressureLevel, percent: memPct, alerts: alerts, dark: dark)
             let usedGB = Double(snapshot.memory.usedBytes) / 1_073_741_824.0
             entries.append(
                 ScalarEntry(
@@ -182,14 +203,14 @@ final class StatusBarMetricsView: NSView {
                     ),
                     gaugeFraction: min(max(memPct / 100.0, 0), 1),
                     gaugeColor: memColor,
-                    pairBottomColor: alerts ? NSColor.systemPurple : NSColor.labelColor.withAlphaComponent(0.55)
+                    pairBottomColor: alerts ? Self.palettePurple(dark: dark) : primaryInk.withAlphaComponent(0.75)
                 )
             )
         }
 
         if settings.showDisk {
             let diskPct = snapshot.disk.usagePercent
-            let diskColor = Self.diskNSColor(percent: diskPct, alerts: alerts)
+            let diskColor = Self.diskNSColor(percent: diskPct, alerts: alerts, dark: dark)
             let availGB = Double(snapshot.disk.availableBytes) / 1_000_000_000.0
             entries.append(
                 ScalarEntry(
@@ -215,7 +236,7 @@ final class StatusBarMetricsView: NSView {
         if settings.showBattery && snapshot.battery.isPresent {
             let bat = snapshot.battery
             let batPct = Double(bat.chargePercent)
-            let batColor = Self.batteryNSColor(battery: bat, alerts: alerts)
+            let batColor = Self.batteryNSColor(battery: bat, alerts: alerts, dark: dark)
             let wattText: (String, String) = {
                 let absW = abs(bat.powerWatts)
                 if absW >= 0.4 {
@@ -237,7 +258,7 @@ final class StatusBarMetricsView: NSView {
                         lead: .text("PWR"),
                         number: wattText.0,
                         unit: wattText.1,
-                        valueColor: alerts && bat.isCharging ? NSColor.systemGreen : nil
+                        valueColor: alerts && bat.isCharging ? Self.paletteGreen(dark: dark) : nil
                     ),
                     gaugeFraction: min(max(batPct / 100.0, 0), 1),
                     gaugeColor: batColor,
@@ -246,7 +267,7 @@ final class StatusBarMetricsView: NSView {
             )
         }
 
-        let baseScalarWidth: CGFloat = settings.temperatureUnit == .fahrenheit ? 54 : 50
+        let baseScalarWidth: CGFloat = settings.temperatureUnit == .fahrenheit ? 56 : 52
         let barExtraWidth: CGFloat = enhanced ? (barWidth + barSpacing) : 0
 
         var idx = 0
@@ -331,13 +352,13 @@ final class StatusBarMetricsView: NSView {
         let bottomY = topY + 10
 
         var cursorX = sidePadding
-        let dividerColor = NSColor.labelColor.withAlphaComponent(0.14)
+        let dividerColor = primaryInk.withAlphaComponent(0.28)
 
         for (index, column) in columns.enumerated() {
             if index > 0 {
                 let dividerX = cursorX - columnGap / 2
                 dividerColor.setFill()
-                NSRect(x: dividerX, y: topY + 3.5, width: 0.75, height: 13).fill()
+                NSRect(x: dividerX, y: topY + 3.0, width: 0.85, height: 14).fill()
             }
 
             var contentX = cursorX
@@ -360,57 +381,61 @@ final class StatusBarMetricsView: NSView {
     private func drawMiniBar(_ spec: MiniBarSpec, x: CGFloat, y: CGFloat, height: CGFloat) {
         let trackRect = NSRect(x: x, y: y, width: barWidth, height: height)
         let trackPath = NSBezierPath(roundedRect: trackRect, xRadius: barWidth / 2, yRadius: barWidth / 2)
-        NSColor.labelColor.withAlphaComponent(0.16).setFill()
+        primaryInk.withAlphaComponent(0.26).setFill()
         trackPath.fill()
 
-        let fillHeight = max(barWidth + 0.8, height * CGFloat(min(max(spec.fraction, 0), 1)))
+        let fillHeight = max(barWidth + 1.0, height * CGFloat(min(max(spec.fraction, 0), 1)))
         let fillRect = NSRect(x: x, y: y + (height - fillHeight), width: barWidth, height: fillHeight)
         let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: barWidth / 2, yRadius: barWidth / 2)
 
         if let gradient = NSGradient(
-            starting: spec.topColor.withAlphaComponent(0.95),
-            ending: spec.bottomColor.withAlphaComponent(0.95)
+            starting: spec.topColor,
+            ending: spec.bottomColor
         ) {
             NSGraphicsContext.saveGraphicsState()
             fillPath.addClip()
             gradient.draw(in: fillRect, angle: 90)
             NSGraphicsContext.restoreGraphicsState()
         } else {
-            spec.topColor.withAlphaComponent(0.92).setFill()
+            spec.topColor.setFill()
             fillPath.fill()
         }
     }
 
     private func drawRow(_ row: RowItem, x: CGFloat, y: CGFloat, width: CGFloat) {
-        let primaryColor = row.valueColor ?? NSColor.labelColor
-        let unitColor = row.valueColor?.withAlphaComponent(0.82) ?? NSColor.labelColor.withAlphaComponent(0.62)
+        let dark = isDarkMenuBar
+        let ink = primaryInk
+        let primaryColor = row.valueColor ?? ink
+        let unitColor = row.valueColor?.withAlphaComponent(0.92) ?? ink.withAlphaComponent(0.90)
 
         switch row.lead {
         case .uploadArrow(let active, let tinted):
             let color: NSColor
             if tinted {
-                color = active ? NSColor.systemCyan : NSColor.systemCyan.withAlphaComponent(0.42)
+                let base = Self.paletteCyan(dark: dark)
+                color = active ? base : base.withAlphaComponent(0.72)
             } else {
-                color = NSColor.labelColor.withAlphaComponent(active ? 0.85 : 0.38)
+                color = ink.withAlphaComponent(active ? 1.0 : 0.68)
             }
             drawMicroTriangle(up: true, x: x + 0.5, y: y + 2.4, color: color)
 
         case .downloadArrow(let active, let tinted):
             let color: NSColor
             if tinted {
-                color = active ? NSColor.systemGreen : NSColor.systemGreen.withAlphaComponent(0.42)
+                let base = Self.paletteGreen(dark: dark)
+                color = active ? base : base.withAlphaComponent(0.72)
             } else {
-                color = NSColor.labelColor.withAlphaComponent(active ? 0.85 : 0.38)
+                color = ink.withAlphaComponent(active ? 1.0 : 0.68)
             }
             drawMicroTriangle(up: false, x: x + 0.5, y: y + 2.4, color: color)
 
         case .text(let tag):
             let tagAttr: [NSAttributedString.Key: Any] = [
                 .font: labelFont,
-                .foregroundColor: NSColor.labelColor.withAlphaComponent(0.54),
+                .foregroundColor: ink.withAlphaComponent(0.86),
                 .kern: 0.25
             ]
-            (tag as NSString).draw(in: NSRect(x: x, y: y + 1.0, width: 22, height: 10), withAttributes: tagAttr)
+            (tag as NSString).draw(in: NSRect(x: x, y: y + 0.8, width: 23, height: 10.5), withAttributes: tagAttr)
         }
 
         let combined = NSMutableAttributedString()
@@ -489,42 +514,83 @@ final class StatusBarMetricsView: NSView {
         }
     }
 
-    private static func cpuNSColor(usage: Double, alerts: Bool) -> NSColor {
-        guard alerts else { return NSColor.labelColor.withAlphaComponent(0.75) }
-        if usage >= 85 { return .systemRed }
-        if usage >= 65 { return .systemOrange }
-        return .systemCyan
+    // High-contrast appearance-aware menu bar colors (crisp on colored/translucent wallpapers)
+    private static func paletteCyan(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 0.38, green: 0.90, blue: 1.00, alpha: 1.0)
+            : NSColor(srgbRed: 0.01, green: 0.42, blue: 0.68, alpha: 1.0)
     }
 
-    private static func tempNSColor(celsius: Double?, alerts: Bool) -> NSColor {
-        guard alerts, let c = celsius else { return NSColor.labelColor.withAlphaComponent(0.75) }
-        if c >= 85 { return .systemRed }
-        if c >= 72 { return .systemOrange }
-        if c >= 58 { return .systemYellow }
-        return .systemGreen
+    private static func paletteGreen(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 0.34, green: 0.94, blue: 0.58, alpha: 1.0)
+            : NSColor(srgbRed: 0.02, green: 0.48, blue: 0.33, alpha: 1.0)
     }
 
-    private static func memoryNSColor(level: MemoryPressureLevel, percent: Double, alerts: Bool) -> NSColor {
-        guard alerts else { return NSColor.labelColor.withAlphaComponent(0.75) }
+    private static func paletteYellow(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 1.00, green: 0.90, blue: 0.40, alpha: 1.0)
+            : NSColor(srgbRed: 0.63, green: 0.38, blue: 0.02, alpha: 1.0)
+    }
+
+    private static func paletteAmber(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 1.00, green: 0.82, blue: 0.28, alpha: 1.0)
+            : NSColor(srgbRed: 0.72, green: 0.32, blue: 0.03, alpha: 1.0)
+    }
+
+    private static func paletteRed(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 1.00, green: 0.44, blue: 0.44, alpha: 1.0)
+            : NSColor(srgbRed: 0.78, green: 0.11, blue: 0.12, alpha: 1.0)
+    }
+
+    private static func palettePurple(dark: Bool) -> NSColor {
+        dark
+            ? NSColor(srgbRed: 0.76, green: 0.68, blue: 1.00, alpha: 1.0)
+            : NSColor(srgbRed: 0.43, green: 0.16, blue: 0.85, alpha: 1.0)
+    }
+
+    private static func neutralBar(dark: Bool) -> NSColor {
+        (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.88)
+    }
+
+    private static func cpuNSColor(usage: Double, alerts: Bool, dark: Bool) -> NSColor {
+        guard alerts else { return neutralBar(dark: dark) }
+        if usage >= 85 { return paletteRed(dark: dark) }
+        if usage >= 65 { return paletteAmber(dark: dark) }
+        return paletteCyan(dark: dark)
+    }
+
+    private static func tempNSColor(celsius: Double?, alerts: Bool, dark: Bool) -> NSColor {
+        guard alerts, let c = celsius else { return neutralBar(dark: dark) }
+        if c >= 85 { return paletteRed(dark: dark) }
+        if c >= 72 { return paletteAmber(dark: dark) }
+        if c >= 58 { return paletteYellow(dark: dark) }
+        return paletteGreen(dark: dark)
+    }
+
+    private static func memoryNSColor(level: MemoryPressureLevel, percent: Double, alerts: Bool, dark: Bool) -> NSColor {
+        guard alerts else { return neutralBar(dark: dark) }
         switch level {
-        case .critical: return .systemRed
-        case .warning: return .systemOrange
-        case .normal: return percent >= 88 ? .systemOrange : .systemIndigo
+        case .critical: return paletteRed(dark: dark)
+        case .warning: return paletteAmber(dark: dark)
+        case .normal: return percent >= 88 ? paletteAmber(dark: dark) : palettePurple(dark: dark)
         }
     }
 
-    private static func diskNSColor(percent: Double, alerts: Bool) -> NSColor {
-        guard alerts else { return NSColor.labelColor.withAlphaComponent(0.75) }
-        if percent >= 92 { return .systemRed }
-        if percent >= 85 { return .systemOrange }
-        return .systemPurple
+    private static func diskNSColor(percent: Double, alerts: Bool, dark: Bool) -> NSColor {
+        guard alerts else { return neutralBar(dark: dark) }
+        if percent >= 92 { return paletteRed(dark: dark) }
+        if percent >= 85 { return paletteAmber(dark: dark) }
+        return palettePurple(dark: dark)
     }
 
-    private static func batteryNSColor(battery: BatteryMetrics, alerts: Bool) -> NSColor {
-        guard alerts else { return NSColor.labelColor.withAlphaComponent(0.75) }
-        if battery.chargePercent <= 15 { return .systemRed }
-        if battery.chargePercent <= 25 { return .systemOrange }
-        if battery.isCharging { return .systemGreen }
-        return .systemTeal
+    private static func batteryNSColor(battery: BatteryMetrics, alerts: Bool, dark: Bool) -> NSColor {
+        guard alerts else { return neutralBar(dark: dark) }
+        if battery.chargePercent <= 15 { return paletteRed(dark: dark) }
+        if battery.chargePercent <= 25 { return paletteAmber(dark: dark) }
+        if battery.isCharging { return paletteGreen(dark: dark) }
+        return paletteCyan(dark: dark)
     }
 }

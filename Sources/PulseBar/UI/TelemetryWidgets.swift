@@ -432,15 +432,15 @@ struct LiveMenuBarPreview: View {
 
     private var previewDivider: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.16))
-            .frame(width: 0.75, height: 14)
+            .fill(Color.white.opacity(0.28))
+            .frame(width: 0.85, height: 14)
     }
 
     private func previewGradientMiniBar(fraction: Double, topColor: Color, bottomColor: Color) -> some View {
-        let clamped = min(max(fraction, 0.12), 1.0)
+        let clamped = min(max(fraction, 0.14), 1.0)
         return ZStack(alignment: .bottom) {
             Capsule()
-                .fill(Color.white.opacity(0.18))
+                .fill(Color.white.opacity(0.26))
                 .frame(width: 2.8, height: 16)
             Capsule()
                 .fill(LinearGradient(colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom))
@@ -452,15 +452,15 @@ struct LiveMenuBarPreview: View {
         HStack(spacing: 2) {
             Text(isUp ? "▲" : "▼")
                 .font(.system(size: 5.5))
-                .foregroundStyle(tinted ? (isUp ? PulsePalette.upload : PulsePalette.download) : Color.white.opacity(0.75))
+                .foregroundStyle(tinted ? (isUp ? PulsePalette.upload : PulsePalette.download) : Color.white.opacity(0.85))
             Spacer(minLength: 1)
             HStack(alignment: .firstTextBaseline, spacing: 0.5) {
                 Text(parts.number)
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(.white)
                 Text(parts.unit)
-                    .font(.system(size: 7.2, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.system(size: 7.6, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.90))
             }
         }
     }
@@ -468,16 +468,16 @@ struct LiveMenuBarPreview: View {
     private func previewScalarRow(tag: String, value: String, unit: String, tint: Color?) -> some View {
         HStack(spacing: 2) {
             Text(tag)
-                .font(.system(size: 7, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55))
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(.white.opacity(0.86))
             Spacer(minLength: 1)
             HStack(alignment: .firstTextBaseline, spacing: 0.5) {
                 Text(value)
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(tint ?? .white)
                 Text(unit)
-                    .font(.system(size: 7.2, weight: .medium))
-                    .foregroundStyle((tint ?? .white).opacity(0.72))
+                    .font(.system(size: 7.6, weight: .semibold))
+                    .foregroundStyle((tint ?? .white).opacity(0.90))
             }
         }
     }
