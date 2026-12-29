@@ -36,14 +36,50 @@ final class StatusBarMetricsView: NSView {
         let bottom: RowItem
     }
 
+    private struct RenderStyle: Equatable {
+        let isDark: Bool
+        let fontDesign: MenuBarFontDesign
+        let numberSize: Double
+        let numberWeight: MenuBarFontWeight
+        let labelSize: Double
+        let labelWeight: MenuBarFontWeight
+        let labelOpacity: Double
+        let unitSize: Double
+        let unitWeight: MenuBarFontWeight
+        let columnGap: Double
+        let customNumberColorHex: String?
+        let customLabelColorHex: String?
+        let customUploadColorHex: String?
+        let customDownloadColorHex: String?
+        let customWarningColorHex: String?
+        let customCriticalColorHex: String?
+    }
+
     private var columns: [Column] = []
     private var isPopoverActive = false
     private var lastSnapshot: MetricsSnapshot?
     private weak var lastSettings: AppSettings?
+    private var renderStyle: RenderStyle?
 
-    private let numberFont = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .bold)
-    private let unitFont = NSFont.systemFont(ofSize: 7.8, weight: .semibold)
-    private let labelFont = NSFont.systemFont(ofSize: 7.6, weight: .bold)
+    private var numberFont = MenuBarFontFactory.nsFont(
+        size: CGFloat(MenuBarAppearanceDefaults.numberFontSize),
+        weight: MenuBarAppearanceDefaults.numberFontWeight,
+        design: MenuBarAppearanceDefaults.fontDesign,
+        monospacedDigits: true
+    )
+    private var unitFont = MenuBarFontFactory.nsFont(
+        size: CGFloat(MenuBarAppearanceDefaults.unitFontSize),
+        weight: MenuBarAppearanceDefaults.unitFontWeight,
+        design: MenuBarAppearanceDefaults.fontDesign,
+        monospacedDigits: false
+    )
+    private var labelFont = MenuBarFontFactory.nsFont(
+        size: CGFloat(MenuBarAppearanceDefaults.labelFontSize),
+        weight: MenuBarAppearanceDefaults.labelFontWeight,
+        design: MenuBarAppearanceDefaults.fontDesign,
+        monospacedDigits: false
+    )
+
     private let rightAlignStyle: NSParagraphStyle = {
         let style = NSMutableParagraphStyle()
         style.alignment = .right
@@ -51,7 +87,7 @@ final class StatusBarMetricsView: NSView {
     }()
 
     private let sidePadding: CGFloat = 7
-    private let columnGap: CGFloat = 9
+    private var columnGap: CGFloat = 9
     private let barWidth: CGFloat = 2.8
     private let barSpacing: CGFloat = 3.8
 
@@ -73,7 +109,18 @@ final class StatusBarMetricsView: NSView {
     }
 
     private var primaryInk: NSColor {
-        isDarkMenuBar ? .white : .black
+        if let hex = renderStyle?.customNumberColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: isDarkMenuBar ? .white : .black)
+        }
+        return isDarkMenuBar ? .white : .black
+    }
+
+    private var labelInk: NSColor {
+        let opacity = CGFloat(renderStyle?.labelOpacity ?? MenuBarAppearanceDefaults.labelOpacity)
+        if let hex = renderStyle?.customLabelColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: primaryInk).withAlphaComponent(opacity)
+        }
+        return primaryInk.withAlphaComponent(opacity)
     }
 
     func setPopoverActive(_ active: Bool) {
@@ -89,10 +136,70 @@ final class StatusBarMetricsView: NSView {
         let activeChanged = (self.isPopoverActive != isPopoverActive)
         self.isPopoverActive = isPopoverActive
         let dark = isDarkMenuBar
+
+        let nextStyle = RenderStyle(
+            isDark: dark,
+            fontDesign: settings.menuBarFontDesign,
+            numberSize: settings.menuBarNumberFontSize,
+            numberWeight: settings.menuBarNumberFontWeight,
+            labelSize: settings.menuBarLabelFontSize,
+            labelWeight: settings.menuBarLabelFontWeight,
+            labelOpacity: settings.menuBarLabelOpacity,
+            unitSize: settings.menuBarUnitFontSize,
+            unitWeight: settings.menuBarUnitFontWeight,
+            columnGap: settings.menuBarColumnSpacing,
+            customNumberColorHex: settings.useCustomNumberColor ? settings.customNumberColorHex : nil,
+            customLabelColorHex: settings.useCustomLabelColor ? settings.customLabelColorHex : nil,
+            customUploadColorHex: settings.useCustomUploadColor ? settings.customUploadColorHex : nil,
+            customDownloadColorHex: settings.useCustomDownloadColor ? settings.customDownloadColorHex : nil,
+            customWarningColorHex: settings.useCustomWarningColor ? settings.customWarningColorHex : nil,
+            customCriticalColorHex: settings.useCustomCriticalColor ? settings.customCriticalColorHex : nil
+        )
+
+        let styleChanged = (self.renderStyle != nextStyle)
+        if styleChanged {
+            self.renderStyle = nextStyle
+            self.columnGap = CGFloat(nextStyle.columnGap)
+            self.numberFont = MenuBarFontFactory.nsFont(
+                size: CGFloat(nextStyle.numberSize),
+                weight: nextStyle.numberWeight,
+                design: nextStyle.fontDesign,
+                monospacedDigits: true
+            )
+            self.unitFont = MenuBarFontFactory.nsFont(
+                size: CGFloat(nextStyle.unitSize),
+                weight: nextStyle.unitWeight,
+                design: nextStyle.fontDesign,
+                monospacedDigits: false
+            )
+            self.labelFont = MenuBarFontFactory.nsFont(
+                size: CGFloat(nextStyle.labelSize),
+                weight: nextStyle.labelWeight,
+                design: nextStyle.fontDesign,
+                monospacedDigits: false
+            )
+        }
+
         let enhanced = settings.statusBarStyle == .enhanced
         let alerts = settings.useColorAlerts
         let speedUnit = settings.networkSpeedUnit
         var nextColumns: [Column] = []
+
+        let numExtra = max(0.0, nextStyle.numberSize - 9.3)
+        let lblExtra = max(0.0, nextStyle.labelSize - 7.4)
+        let unitExtra = max(0.0, nextStyle.unitSize - 7.5)
+        let weightExtra: Double = (nextStyle.numberWeight == .bold ? 2.5 : (nextStyle.numberWeight == .semibold ? 1.0 : 0.0))
+        let monoExtra: Double = (nextStyle.fontDesign == .monospaced ? 4.0 : 0.0)
+
+        let networkColWidth = ceil(CGFloat(48.0 + numExtra * 3.8 + unitExtra * 1.6 + weightExtra + monoExtra))
+        let baseScalarWidth = ceil(
+            CGFloat((settings.temperatureUnit == .fahrenheit ? 55.0 : 51.0)
+                    + numExtra * 3.6
+                    + lblExtra * 3.2
+                    + unitExtra * 1.5
+                    + weightExtra
+                    + monoExtra)
+        )
 
         // 1. Network Column (↑ / ↓)
         if settings.showNetwork {
@@ -103,7 +210,7 @@ final class StatusBarMetricsView: NSView {
 
             nextColumns.append(
                 Column(
-                    width: 49,
+                    width: networkColWidth,
                     miniBar: nil,
                     top: RowItem(
                         lead: .uploadArrow(active: upActive, tinted: alerts),
@@ -134,7 +241,7 @@ final class StatusBarMetricsView: NSView {
 
         if settings.showCPU {
             let cpuPct = snapshot.cpu.totalUsage
-            let cpuColor = Self.cpuNSColor(usage: cpuPct, alerts: alerts, dark: dark)
+            let cpuColor = resolvedCPUColor(usage: cpuPct, alerts: alerts, style: nextStyle)
             entries.append(
                 ScalarEntry(
                     primary: RowItem(
@@ -151,7 +258,7 @@ final class StatusBarMetricsView: NSView {
                     ),
                     gaugeFraction: min(max(cpuPct / 100.0, 0), 1),
                     gaugeColor: cpuColor,
-                    pairBottomColor: alerts ? Self.paletteGreen(dark: dark) : primaryInk.withAlphaComponent(0.75)
+                    pairBottomColor: alerts ? resolvedDownloadColor(style: nextStyle) : primaryInk.withAlphaComponent(0.75)
                 )
             )
         }
@@ -160,7 +267,7 @@ final class StatusBarMetricsView: NSView {
             let tempC = snapshot.temperature.cpuCelsius
             let (tempNum, tempUnit) = Self.temperatureParts(tempC, unit: settings.temperatureUnit)
             let (peakNum, peakUnit) = Self.temperatureParts(snapshot.temperature.cpuMaxCelsius, unit: settings.temperatureUnit)
-            let tempColor = Self.tempNSColor(celsius: tempC, alerts: alerts, dark: dark)
+            let tempColor = resolvedTempColor(celsius: tempC, alerts: alerts, style: nextStyle)
             let tempFrac = min(max(((tempC ?? 30) - 25.0) / 75.0, 0), 1)
             entries.append(
                 ScalarEntry(
@@ -185,7 +292,7 @@ final class StatusBarMetricsView: NSView {
 
         if settings.showMemory {
             let memPct = snapshot.memory.usagePercent
-            let memColor = Self.memoryNSColor(level: snapshot.memory.pressureLevel, percent: memPct, alerts: alerts, dark: dark)
+            let memColor = resolvedMemoryColor(level: snapshot.memory.pressureLevel, percent: memPct, alerts: alerts, style: nextStyle)
             let usedGB = Double(snapshot.memory.usedBytes) / 1_073_741_824.0
             entries.append(
                 ScalarEntry(
@@ -210,7 +317,7 @@ final class StatusBarMetricsView: NSView {
 
         if settings.showDisk {
             let diskPct = snapshot.disk.usagePercent
-            let diskColor = Self.diskNSColor(percent: diskPct, alerts: alerts, dark: dark)
+            let diskColor = resolvedDiskColor(percent: diskPct, alerts: alerts, style: nextStyle)
             let availGB = Double(snapshot.disk.availableBytes) / 1_000_000_000.0
             entries.append(
                 ScalarEntry(
@@ -236,7 +343,7 @@ final class StatusBarMetricsView: NSView {
         if settings.showBattery && snapshot.battery.isPresent {
             let bat = snapshot.battery
             let batPct = Double(bat.chargePercent)
-            let batColor = Self.batteryNSColor(battery: bat, alerts: alerts, dark: dark)
+            let batColor = resolvedBatteryColor(battery: bat, alerts: alerts, style: nextStyle)
             let wattText: (String, String) = {
                 let absW = abs(bat.powerWatts)
                 if absW >= 0.4 {
@@ -258,7 +365,7 @@ final class StatusBarMetricsView: NSView {
                         lead: .text("PWR"),
                         number: wattText.0,
                         unit: wattText.1,
-                        valueColor: alerts && bat.isCharging ? Self.paletteGreen(dark: dark) : nil
+                        valueColor: alerts && bat.isCharging ? resolvedDownloadColor(style: nextStyle) : nil
                     ),
                     gaugeFraction: min(max(batPct / 100.0, 0), 1),
                     gaugeColor: batColor,
@@ -267,7 +374,6 @@ final class StatusBarMetricsView: NSView {
             )
         }
 
-        let baseScalarWidth: CGFloat = settings.temperatureUnit == .fahrenheit ? 56 : 52
         let barExtraWidth: CGFloat = enhanced ? (barWidth + barSpacing) : 0
 
         var idx = 0
@@ -314,7 +420,7 @@ final class StatusBarMetricsView: NSView {
             }
         }
 
-        let contentChanged = activeChanged || (self.columns != nextColumns)
+        let contentChanged = activeChanged || styleChanged || (self.columns != nextColumns)
         if contentChanged {
             self.columns = nextColumns
         }
@@ -331,7 +437,6 @@ final class StatusBarMetricsView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
 
-        // Subtle glass capsule highlight while popover is open
         if isPopoverActive {
             let pillRect = bounds.insetBy(dx: 1.5, dy: 1.5)
             let pillPath = NSBezierPath(roundedRect: pillRect, xRadius: 5.5, yRadius: 5.5)
@@ -348,8 +453,10 @@ final class StatusBarMetricsView: NSView {
         }
 
         let totalHeight = bounds.height
-        let topY = floor((totalHeight - 20) / 2)
-        let bottomY = topY + 10
+        let numSize = CGFloat(renderStyle?.numberSize ?? MenuBarAppearanceDefaults.numberFontSize)
+        let lineStep: CGFloat = min(max(floor(numSize + 1.0), 9.5), 11.0)
+        let topY = floor((totalHeight - lineStep * 2.0) / 2.0)
+        let bottomY = topY + lineStep
 
         var cursorX = sidePadding
         let dividerColor = primaryInk.withAlphaComponent(0.28)
@@ -388,10 +495,7 @@ final class StatusBarMetricsView: NSView {
         let fillRect = NSRect(x: x, y: y + (height - fillHeight), width: barWidth, height: fillHeight)
         let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: barWidth / 2, yRadius: barWidth / 2)
 
-        if let gradient = NSGradient(
-            starting: spec.topColor,
-            ending: spec.bottomColor
-        ) {
+        if let gradient = NSGradient(starting: spec.topColor, ending: spec.bottomColor) {
             NSGraphicsContext.saveGraphicsState()
             fillPath.addClip()
             gradient.draw(in: fillRect, angle: 90)
@@ -403,39 +507,44 @@ final class StatusBarMetricsView: NSView {
     }
 
     private func drawRow(_ row: RowItem, x: CGFloat, y: CGFloat, width: CGFloat) {
-        let dark = isDarkMenuBar
         let ink = primaryInk
         let primaryColor = row.valueColor ?? ink
-        let unitColor = row.valueColor?.withAlphaComponent(0.92) ?? ink.withAlphaComponent(0.90)
+        let unitColor = row.valueColor?.withAlphaComponent(0.90) ?? ink.withAlphaComponent(0.88)
 
         switch row.lead {
         case .uploadArrow(let active, let tinted):
             let color: NSColor
-            if tinted {
-                let base = Self.paletteCyan(dark: dark)
+            if tinted, let style = renderStyle {
+                let base = resolvedUploadColor(style: style)
                 color = active ? base : base.withAlphaComponent(0.72)
             } else {
                 color = ink.withAlphaComponent(active ? 1.0 : 0.68)
             }
-            drawMicroTriangle(up: true, x: x + 0.5, y: y + 2.4, color: color)
+            drawMicroTriangle(up: true, x: x + 0.5, y: y + 2.5, color: color)
 
         case .downloadArrow(let active, let tinted):
             let color: NSColor
-            if tinted {
-                let base = Self.paletteGreen(dark: dark)
+            if tinted, let style = renderStyle {
+                let base = resolvedDownloadColor(style: style)
                 color = active ? base : base.withAlphaComponent(0.72)
             } else {
                 color = ink.withAlphaComponent(active ? 1.0 : 0.68)
             }
-            drawMicroTriangle(up: false, x: x + 0.5, y: y + 2.4, color: color)
+            drawMicroTriangle(up: false, x: x + 0.5, y: y + 2.5, color: color)
 
         case .text(let tag):
+            let lblSize = CGFloat(renderStyle?.labelSize ?? MenuBarAppearanceDefaults.labelFontSize)
+            let numSize = CGFloat(renderStyle?.numberSize ?? MenuBarAppearanceDefaults.numberFontSize)
+            let verticalNudge = max(0, (numSize - lblSize) * 0.45)
             let tagAttr: [NSAttributedString.Key: Any] = [
                 .font: labelFont,
-                .foregroundColor: ink.withAlphaComponent(0.86),
-                .kern: 0.25
+                .foregroundColor: labelInk,
+                .kern: 0.2
             ]
-            (tag as NSString).draw(in: NSRect(x: x, y: y + 0.8, width: 23, height: 10.5), withAttributes: tagAttr)
+            (tag as NSString).draw(
+                in: NSRect(x: x, y: y + verticalNudge, width: max(23, lblSize * 3.3), height: lblSize + 4),
+                withAttributes: tagAttr
+            )
         }
 
         let combined = NSMutableAttributedString()
@@ -455,14 +564,15 @@ final class StatusBarMetricsView: NSView {
                     attributes: [
                         .font: unitFont,
                         .foregroundColor: unitColor,
-                        .baselineOffset: 0.4
+                        .baselineOffset: 0.35
                     ]
                 )
             )
         }
 
+        let numH = CGFloat(renderStyle?.numberSize ?? MenuBarAppearanceDefaults.numberFontSize) + 3.0
         combined.addAttribute(.paragraphStyle, value: rightAlignStyle, range: NSRange(location: 0, length: combined.length))
-        combined.draw(in: NSRect(x: x, y: y - 0.6, width: width, height: 11.5))
+        combined.draw(in: NSRect(x: x, y: y - 0.6, width: width, height: numH))
     }
 
     private func drawMicroTriangle(up: Bool, x: CGFloat, y: CGFloat, color: NSColor) {
@@ -514,7 +624,36 @@ final class StatusBarMetricsView: NSView {
         }
     }
 
-    // High-contrast appearance-aware menu bar colors (crisp on colored/translucent wallpapers)
+    // MARK: - Appearance-Aware + User-Customizable Palette
+
+    private func resolvedUploadColor(style: RenderStyle) -> NSColor {
+        if let hex = style.customUploadColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: Self.paletteCyan(dark: style.isDark))
+        }
+        return Self.paletteCyan(dark: style.isDark)
+    }
+
+    private func resolvedDownloadColor(style: RenderStyle) -> NSColor {
+        if let hex = style.customDownloadColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: Self.paletteGreen(dark: style.isDark))
+        }
+        return Self.paletteGreen(dark: style.isDark)
+    }
+
+    private func resolvedWarningColor(style: RenderStyle) -> NSColor {
+        if let hex = style.customWarningColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: Self.paletteAmber(dark: style.isDark))
+        }
+        return Self.paletteAmber(dark: style.isDark)
+    }
+
+    private func resolvedCriticalColor(style: RenderStyle) -> NSColor {
+        if let hex = style.customCriticalColorHex {
+            return MenuBarColorHex.nsColor(from: hex, fallback: Self.paletteRed(dark: style.isDark))
+        }
+        return Self.paletteRed(dark: style.isDark)
+    }
+
     private static func paletteCyan(dark: Bool) -> NSColor {
         dark
             ? NSColor(srgbRed: 0.38, green: 0.90, blue: 1.00, alpha: 1.0)
@@ -551,46 +690,46 @@ final class StatusBarMetricsView: NSView {
             : NSColor(srgbRed: 0.43, green: 0.16, blue: 0.85, alpha: 1.0)
     }
 
-    private static func neutralBar(dark: Bool) -> NSColor {
-        (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.88)
+    private func neutralBar(dark: Bool) -> NSColor {
+        primaryInk.withAlphaComponent(0.88)
     }
 
-    private static func cpuNSColor(usage: Double, alerts: Bool, dark: Bool) -> NSColor {
-        guard alerts else { return neutralBar(dark: dark) }
-        if usage >= 85 { return paletteRed(dark: dark) }
-        if usage >= 65 { return paletteAmber(dark: dark) }
-        return paletteCyan(dark: dark)
+    private func resolvedCPUColor(usage: Double, alerts: Bool, style: RenderStyle) -> NSColor {
+        guard alerts else { return neutralBar(dark: style.isDark) }
+        if usage >= 85 { return resolvedCriticalColor(style: style) }
+        if usage >= 65 { return resolvedWarningColor(style: style) }
+        return resolvedUploadColor(style: style)
     }
 
-    private static func tempNSColor(celsius: Double?, alerts: Bool, dark: Bool) -> NSColor {
-        guard alerts, let c = celsius else { return neutralBar(dark: dark) }
-        if c >= 85 { return paletteRed(dark: dark) }
-        if c >= 72 { return paletteAmber(dark: dark) }
-        if c >= 58 { return paletteYellow(dark: dark) }
-        return paletteGreen(dark: dark)
+    private func resolvedTempColor(celsius: Double?, alerts: Bool, style: RenderStyle) -> NSColor {
+        guard alerts, let c = celsius else { return neutralBar(dark: style.isDark) }
+        if c >= 85 { return resolvedCriticalColor(style: style) }
+        if c >= 72 { return resolvedWarningColor(style: style) }
+        if c >= 58 { return Self.paletteYellow(dark: style.isDark) }
+        return resolvedDownloadColor(style: style)
     }
 
-    private static func memoryNSColor(level: MemoryPressureLevel, percent: Double, alerts: Bool, dark: Bool) -> NSColor {
-        guard alerts else { return neutralBar(dark: dark) }
+    private func resolvedMemoryColor(level: MemoryPressureLevel, percent: Double, alerts: Bool, style: RenderStyle) -> NSColor {
+        guard alerts else { return neutralBar(dark: style.isDark) }
         switch level {
-        case .critical: return paletteRed(dark: dark)
-        case .warning: return paletteAmber(dark: dark)
-        case .normal: return percent >= 88 ? paletteAmber(dark: dark) : palettePurple(dark: dark)
+        case .critical: return resolvedCriticalColor(style: style)
+        case .warning: return resolvedWarningColor(style: style)
+        case .normal: return percent >= 88 ? resolvedWarningColor(style: style) : Self.palettePurple(dark: style.isDark)
         }
     }
 
-    private static func diskNSColor(percent: Double, alerts: Bool, dark: Bool) -> NSColor {
-        guard alerts else { return neutralBar(dark: dark) }
-        if percent >= 92 { return paletteRed(dark: dark) }
-        if percent >= 85 { return paletteAmber(dark: dark) }
-        return palettePurple(dark: dark)
+    private func resolvedDiskColor(percent: Double, alerts: Bool, style: RenderStyle) -> NSColor {
+        guard alerts else { return neutralBar(dark: style.isDark) }
+        if percent >= 92 { return resolvedCriticalColor(style: style) }
+        if percent >= 85 { return resolvedWarningColor(style: style) }
+        return Self.palettePurple(dark: style.isDark)
     }
 
-    private static func batteryNSColor(battery: BatteryMetrics, alerts: Bool, dark: Bool) -> NSColor {
-        guard alerts else { return neutralBar(dark: dark) }
-        if battery.chargePercent <= 15 { return paletteRed(dark: dark) }
-        if battery.chargePercent <= 25 { return paletteAmber(dark: dark) }
-        if battery.isCharging { return paletteGreen(dark: dark) }
-        return paletteCyan(dark: dark)
+    private func resolvedBatteryColor(battery: BatteryMetrics, alerts: Bool, style: RenderStyle) -> NSColor {
+        guard alerts else { return neutralBar(dark: style.isDark) }
+        if battery.chargePercent <= 15 { return resolvedCriticalColor(style: style) }
+        if battery.chargePercent <= 25 { return resolvedWarningColor(style: style) }
+        if battery.isCharging { return resolvedDownloadColor(style: style) }
+        return resolvedUploadColor(style: style)
     }
 }

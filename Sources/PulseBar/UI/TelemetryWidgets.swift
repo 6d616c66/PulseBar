@@ -430,9 +430,44 @@ struct LiveMenuBarPreview: View {
         }
     }
 
+    private var previewNumberColor: Color {
+        settings.useCustomNumberColor
+            ? MenuBarColorHex.swiftUIColor(from: settings.customNumberColorHex, fallback: .white)
+            : .white
+    }
+
+    private var previewLabelColor: Color {
+        let base = settings.useCustomLabelColor
+            ? MenuBarColorHex.swiftUIColor(from: settings.customLabelColorHex, fallback: previewNumberColor)
+            : previewNumberColor
+        return base.opacity(settings.menuBarLabelOpacity)
+    }
+
+    private var previewUploadColor: Color {
+        settings.useCustomUploadColor
+            ? MenuBarColorHex.swiftUIColor(from: settings.customUploadColorHex, fallback: PulsePalette.upload)
+            : PulsePalette.upload
+    }
+
+    private var previewDownloadColor: Color {
+        settings.useCustomDownloadColor
+            ? MenuBarColorHex.swiftUIColor(from: settings.customDownloadColorHex, fallback: PulsePalette.download)
+            : PulsePalette.download
+    }
+
+    private func previewAlertTint(isWarning: Bool, isCritical: Bool, fallback: Color) -> Color {
+        if isCritical && settings.useCustomCriticalColor {
+            return MenuBarColorHex.swiftUIColor(from: settings.customCriticalColorHex, fallback: fallback)
+        }
+        if isWarning && settings.useCustomWarningColor {
+            return MenuBarColorHex.swiftUIColor(from: settings.customWarningColorHex, fallback: fallback)
+        }
+        return fallback
+    }
+
     private var previewDivider: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.28))
+            .fill(previewNumberColor.opacity(0.28))
             .frame(width: 0.85, height: 14)
     }
 
@@ -440,7 +475,7 @@ struct LiveMenuBarPreview: View {
         let clamped = min(max(fraction, 0.14), 1.0)
         return ZStack(alignment: .bottom) {
             Capsule()
-                .fill(Color.white.opacity(0.26))
+                .fill(previewNumberColor.opacity(0.26))
                 .frame(width: 2.8, height: 16)
             Capsule()
                 .fill(LinearGradient(colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom))
@@ -449,35 +484,50 @@ struct LiveMenuBarPreview: View {
     }
 
     private func previewSpeedRow(isUp: Bool, parts: (number: String, unit: String), tinted: Bool) -> some View {
-        HStack(spacing: 2) {
+        let design = settings.menuBarFontDesign.swiftUIDesign
+        return HStack(spacing: 2) {
             Text(isUp ? "▲" : "▼")
                 .font(.system(size: 5.5))
-                .foregroundStyle(tinted ? (isUp ? PulsePalette.upload : PulsePalette.download) : Color.white.opacity(0.85))
+                .foregroundStyle(tinted ? (isUp ? previewUploadColor : previewDownloadColor) : previewNumberColor.opacity(0.85))
             Spacer(minLength: 1)
             HStack(alignment: .firstTextBaseline, spacing: 0.5) {
                 Text(parts.number)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white)
+                    .font(.system(size: settings.menuBarNumberFontSize, weight: settings.menuBarNumberFontWeight.swiftUIWeight, design: design))
+                    .monospacedDigit()
+                    .foregroundStyle(previewNumberColor)
                 Text(parts.unit)
-                    .font(.system(size: 7.6, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.90))
+                    .font(.system(size: settings.menuBarUnitFontSize, weight: settings.menuBarUnitFontWeight.swiftUIWeight, design: design))
+                    .foregroundStyle(previewNumberColor.opacity(0.88))
             }
         }
     }
 
     private func previewScalarRow(tag: String, value: String, unit: String, tint: Color?) -> some View {
-        HStack(spacing: 2) {
+        let design = settings.menuBarFontDesign.swiftUIDesign
+        let resolvedTint: Color = {
+            guard let tint else { return previewNumberColor }
+            if tint == PulsePalette.critical {
+                return previewAlertTint(isWarning: false, isCritical: true, fallback: tint)
+            }
+            if tint == PulsePalette.warning {
+                return previewAlertTint(isWarning: true, isCritical: false, fallback: tint)
+            }
+            return tint
+        }()
+
+        return HStack(spacing: 2) {
             Text(tag)
-                .font(.system(size: 7.5, weight: .bold))
-                .foregroundStyle(.white.opacity(0.86))
+                .font(.system(size: settings.menuBarLabelFontSize, weight: settings.menuBarLabelFontWeight.swiftUIWeight, design: design))
+                .foregroundStyle(previewLabelColor)
             Spacer(minLength: 1)
             HStack(alignment: .firstTextBaseline, spacing: 0.5) {
                 Text(value)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(tint ?? .white)
+                    .font(.system(size: settings.menuBarNumberFontSize, weight: settings.menuBarNumberFontWeight.swiftUIWeight, design: design))
+                    .monospacedDigit()
+                    .foregroundStyle(resolvedTint)
                 Text(unit)
-                    .font(.system(size: 7.6, weight: .semibold))
-                    .foregroundStyle((tint ?? .white).opacity(0.90))
+                    .font(.system(size: settings.menuBarUnitFontSize, weight: settings.menuBarUnitFontWeight.swiftUIWeight, design: design))
+                    .foregroundStyle(resolvedTint.opacity(0.88))
             }
         }
     }

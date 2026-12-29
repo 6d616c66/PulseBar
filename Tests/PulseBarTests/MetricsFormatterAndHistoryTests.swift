@@ -110,4 +110,20 @@ final class MetricsFormatterAndHistoryTests: XCTestCase {
         let zeroDisk = DiskMetrics(totalBytes: 0, usedBytes: 100, availableBytes: 0)
         XCTAssertEqual(zeroDisk.usagePercent, 0)
     }
+
+    func testMenuBarColorHexParsingAndFonts() {
+        let parsed = MenuBarColorHex.parseRGB("#61E6FF")
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.r ?? 0, 97.0 / 255.0, accuracy: 0.001)
+        XCTAssertEqual(parsed?.g ?? 0, 230.0 / 255.0, accuracy: 0.001)
+        XCTAssertEqual(parsed?.b ?? 0, 1.0, accuracy: 0.001)
+        XCTAssertNil(MenuBarColorHex.parseRGB("invalid"))
+
+        for design in MenuBarFontDesign.allCases {
+            for weight in MenuBarFontWeight.allCases {
+                let font = MenuBarFontFactory.nsFont(size: 9.5, weight: weight, design: design, monospacedDigits: true)
+                XCTAssertEqual(font.pointSize, 9.5, accuracy: 0.01)
+            }
+        }
+    }
 }

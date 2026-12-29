@@ -5,22 +5,34 @@ struct SettingsTabView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updateChecker: UpdateChecker
 
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var customizationSubTab: Int = 0 // 0 = Typography, 1 = Colors
+
     private var lang: ResolvedLanguage { settings.resolvedLanguage }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 10) {
-                GlassCard(padding: 12) {
-                    LiveMenuBarPreview(snapshot: monitor.snapshot, settings: settings)
-                }
-
-                statusBarStyleCard
-                visibleModulesCard
-                samplingAndNetworkCard
-                aboutAndUpdatesCard
+        VStack(spacing: 0) {
+            // Sticky Live Menu Bar Preview so tweaks update right before your eyes while scrolling
+            GlassCard(padding: 11) {
+                LiveMenuBarPreview(snapshot: monitor.snapshot, settings: settings)
             }
             .padding(.horizontal, 13)
-            .padding(.vertical, 11)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+
+            Divider().opacity(0.22)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    statusBarStyleCard
+                    typographyAndColorsCard
+                    visibleModulesCard
+                    samplingAndNetworkCard
+                    aboutAndUpdatesCard
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 10)
+            }
         }
         .onAppear {
             settings.refreshLaunchAtLoginState()
@@ -49,6 +61,360 @@ struct SettingsTabView: View {
             )
             .font(.system(size: 9.5))
             .foregroundStyle(.tertiary)
+        }
+    }
+
+    // MARK: - Custom Menu Bar Typography & Colors (Liquid Glass Bento Card)
+
+    private var typographyAndColorsCard: some View {
+        GlassCard(padding: 12, accentTint: PulsePalette.cpuCyan) {
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PulsePalette.cpuCyan)
+                Text(L10n.t("字体、字号与颜色自定义", "Typography & Color Studio", lang: lang))
+                    .font(.system(size: 11.5, weight: .semibold))
+
+                Spacer(minLength: 4)
+
+                if settings.isMenuBarAppearanceCustomized {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            settings.resetMenuBarAppearance()
+                        }
+                    } label: {
+                        Text(L10n.t("恢复默认", "Reset", lang: lang))
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(PulsePalette.warning)
+                            .padding(.horizontal, 7.5)
+                            .padding(.vertical, 2.5)
+                    }
+                    .buttonStyle(SubtlePillButtonStyle())
+                }
+            }
+
+            // Quick 1-Tap Visual Presets
+            HStack(spacing: 5.5) {
+                ForEach(MenuBarVisualPreset.allCases) { preset in
+                    presetPill(preset)
+                }
+            }
+
+            // Compact Sub-Tab Switcher: Typography vs Per-Element Colors
+            HStack(spacing: 3) {
+                subTabButton(title: L10n.t("字体与字号", "Fonts & Sizes", lang: lang), icon: "textformat.size", tag: 0)
+                subTabButton(title: L10n.t("独立配色", "Custom Colors", lang: lang), icon: "paintpalette", tag: 1)
+            }
+            .padding(2.5)
+            .background(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.045), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+            if customizationSubTab == 0 {
+                typographySubTabContent
+            } else {
+                colorsSubTabContent
+            }
+        }
+    }
+
+    private func presetPill(_ preset: MenuBarVisualPreset) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.18)) {
+                settings.applyMenuBarPreset(preset)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(MenuBarColorHex.swiftUIColor(from: preset.accentSwatchHex))
+                    .frame(width: 5.5, height: 5.5)
+                    .shadow(color: MenuBarColorHex.swiftUIColor(from: preset.accentSwatchHex).opacity(0.6), radius: 2)
+                Text(preset.localized(lang))
+                    .font(.system(size: 9.2, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7.5)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SubtlePillButtonStyle())
+    }
+
+    private func subTabButton(title: String, icon: String, tag: Int) -> some View {
+        let selected = customizationSubTab == tag
+        let fill = colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.95)
+
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                customizationSubTab = tag
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 10, weight: selected ? .semibold : .medium))
+            }
+            .foregroundStyle(selected ? .primary : .secondary)
+            .padding(.vertical, 4.5)
+            .frame(maxWidth: .infinity)
+            .background(selected ? fill : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var typographySubTabContent: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(L10n.t("字体风格", "Font Family", lang: lang))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("", selection: $settings.menuBarFontDesign) {
+                    ForEach(MenuBarFontDesign.allCases) { design in
+                        Text(design.localized(lang)).tag(design)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 172)
+                .controlSize(.small)
+            }
+
+            typographyControlGroup(
+                title: L10n.t("数值", "Numbers", lang: lang),
+                sample: "24",
+                size: $settings.menuBarNumberFontSize,
+                range: 8.0...11.5,
+                weight: $settings.menuBarNumberFontWeight
+            )
+
+            typographyControlGroup(
+                title: L10n.t("标签", "Labels", lang: lang),
+                sample: "CPU",
+                size: $settings.menuBarLabelFontSize,
+                range: 6.5...9.5,
+                weight: $settings.menuBarLabelFontWeight
+            )
+
+            typographyControlGroup(
+                title: L10n.t("单位", "Units", lang: lang),
+                sample: "% / M",
+                size: $settings.menuBarUnitFontSize,
+                range: 6.5...9.5,
+                weight: $settings.menuBarUnitFontWeight
+            )
+
+            RecessedGlassWell(cornerRadius: 9) {
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(L10n.t("标签透明度", "Label Opacity", lang: lang))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Slider(value: $settings.menuBarLabelOpacity, in: 0.40...1.0, step: 0.05)
+                            .frame(width: 132)
+                            .controlSize(.mini)
+                        Text("\(Int((settings.menuBarLabelOpacity * 100).rounded()))%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(PulsePalette.cpuCyan)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(L10n.t("列间距", "Column Gap", lang: lang))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Slider(value: $settings.menuBarColumnSpacing, in: 5...14, step: 1)
+                            .frame(width: 132)
+                            .controlSize(.mini)
+                        Text("\(Int(settings.menuBarColumnSpacing))pt")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(PulsePalette.cpuCyan)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+            }
+        }
+    }
+
+    private var colorsSubTabContent: some View {
+        VStack(spacing: 6.5) {
+            HStack {
+                Text(L10n.t("关闭开关即自动适配壁纸明暗，点击圆点或取色盘即可自选", "Off = auto wallpaper contrast · Tap swatch or wheel to override", lang: lang))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+            }
+
+            customColorRow(
+                title: L10n.t("数字主色", "Numbers", lang: lang),
+                isEnabled: $settings.useCustomNumberColor,
+                hex: $settings.customNumberColorHex,
+                swatches: ["#FFFFFF", "#E2F1FF", "#61E6FF", "#57F094", "#FFD147", "#111827"]
+            )
+            customColorRow(
+                title: L10n.t("标签颜色", "Labels", lang: lang),
+                isEnabled: $settings.useCustomLabelColor,
+                hex: $settings.customLabelColorHex,
+                swatches: ["#D6E4FF", "#FFFFFF", "#94A3B8", "#61E6FF", "#C4B5FD", "#334155"]
+            )
+            customColorRow(
+                title: L10n.t("上传 / 青色", "Upload / Cyan", lang: lang),
+                isEnabled: $settings.useCustomUploadColor,
+                hex: $settings.customUploadColorHex,
+                swatches: ["#61E6FF", "#38BDF8", "#818CF8", "#FFFFFF"]
+            )
+            customColorRow(
+                title: L10n.t("下载 / 绿色", "Download / Green", lang: lang),
+                isEnabled: $settings.useCustomDownloadColor,
+                hex: $settings.customDownloadColorHex,
+                swatches: ["#57F094", "#34D399", "#A3E635", "#FFFFFF"]
+            )
+            customColorRow(
+                title: L10n.t("偏高预警色", "Warning", lang: lang),
+                isEnabled: $settings.useCustomWarningColor,
+                hex: $settings.customWarningColorHex,
+                swatches: ["#FFD147", "#FB923C", "#FACC15", "#F472B6"]
+            )
+            customColorRow(
+                title: L10n.t("严重预警色", "Critical", lang: lang),
+                isEnabled: $settings.useCustomCriticalColor,
+                hex: $settings.customCriticalColorHex,
+                swatches: ["#FF7070", "#F87171", "#FB7185", "#EF4444"]
+            )
+        }
+    }
+
+    private func typographyControlGroup(
+        title: String,
+        sample: String,
+        size: Binding<Double>,
+        range: ClosedRange<Double>,
+        weight: Binding<MenuBarFontWeight>
+    ) -> some View {
+        RecessedGlassWell(cornerRadius: 9) {
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 10.5, weight: .semibold))
+                    FrostedMetaBadge(text: sample)
+                    Spacer()
+
+                    // Custom Glass - / Size / + Pill
+                    HStack(spacing: 2) {
+                        Button {
+                            size.wrappedValue = max(range.lowerBound, ((size.wrappedValue - 0.5) * 10).rounded() / 10)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(size.wrappedValue <= range.lowerBound + 0.01)
+                        .opacity(size.wrappedValue <= range.lowerBound + 0.01 ? 0.35 : 0.9)
+
+                        Text(String(format: "%.1fpt", size.wrappedValue))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(PulsePalette.cpuCyan)
+                            .frame(width: 36, alignment: .center)
+
+                        Button {
+                            size.wrappedValue = min(range.upperBound, ((size.wrappedValue + 0.5) * 10).rounded() / 10)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(size.wrappedValue >= range.upperBound - 0.01)
+                        .opacity(size.wrappedValue >= range.upperBound - 0.01 ? 0.35 : 0.9)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.05), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6))
+                }
+
+                Picker("", selection: weight) {
+                    ForEach(MenuBarFontWeight.allCases) { w in
+                        Text(w.localized(lang)).tag(w)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.mini)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+        }
+    }
+
+    private func customColorRow(
+        title: String,
+        isEnabled: Binding<Bool>,
+        hex: Binding<String>,
+        swatches: [String]
+    ) -> some View {
+        let colorBinding = Binding<Color>(
+            get: { MenuBarColorHex.swiftUIColor(from: hex.wrappedValue) },
+            set: { newColor in
+                hex.wrappedValue = MenuBarColorHex.hexString(from: newColor, fallback: hex.wrappedValue)
+                if !isEnabled.wrappedValue {
+                    isEnabled.wrappedValue = true
+                }
+            }
+        )
+
+        return RecessedGlassWell(cornerRadius: 8.5) {
+            HStack(spacing: 6) {
+                Toggle(isOn: isEnabled) {
+                    Text(title)
+                        .font(.system(size: 10.2, weight: .medium))
+                        .foregroundStyle(isEnabled.wrappedValue ? .primary : .secondary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4.5) {
+                    ForEach(swatches, id: \.self) { swatchHex in
+                        let isActive = isEnabled.wrappedValue && hex.wrappedValue.uppercased() == swatchHex.uppercased()
+                        let swatchColor = MenuBarColorHex.swiftUIColor(from: swatchHex)
+                        Button {
+                            hex.wrappedValue = swatchHex
+                            isEnabled.wrappedValue = true
+                        } label: {
+                            Circle()
+                                .fill(swatchColor)
+                                .frame(width: 12, height: 12)
+                                .shadow(color: isActive ? swatchColor.opacity(0.65) : .clear, radius: 3)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isActive ? Color.white : Color.primary.opacity(0.25),
+                                            lineWidth: isActive ? 1.5 : 0.7
+                                        )
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help(swatchHex)
+                    }
+
+                    ColorPicker("", selection: colorBinding, supportsOpacity: false)
+                        .labelsHidden()
+                        .scaleEffect(0.82)
+                        .frame(width: 24, height: 18)
+                }
+                .opacity(isEnabled.wrappedValue ? 1.0 : 0.55)
+            }
+            .padding(.horizontal, 8.5)
+            .padding(.vertical, 5.5)
         }
     }
 

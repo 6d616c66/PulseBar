@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="PulseBar"
 BUNDLE_ID="com.pulsebar.app"
-VERSION="1.2.0"
-BUILD_NUMBER="3"
+VERSION="1.2.1"
+BUILD_NUMBER="4"
 DOCTOR_VERSION="1.3.0"
 
 RESOURCES_DIR="${ROOT_DIR}/Resources"

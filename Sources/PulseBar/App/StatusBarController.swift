@@ -215,9 +215,20 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     private func closePopover() {
+        if NSColorPanel.shared.isVisible {
+            NSColorPanel.shared.orderOut(nil)
+        }
         popover.performClose(nil)
         contentView.setPopoverActive(false)
         stopGlobalClickMonitor()
+    }
+
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        // Keep popover open while the user is interacting with the native macOS Color Panel
+        if NSColorPanel.shared.isVisible {
+            return false
+        }
+        return true
     }
 
     func popoverDidClose(_ notification: Notification) {
